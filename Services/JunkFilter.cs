@@ -1,0 +1,137 @@
+using System.Text.RegularExpressions;
+
+namespace SoftIndex.Services;
+
+public static class JunkFilter
+{
+    private static readonly Regex JunkName = new(
+        @"(^|\s)(uninstall|卸载|remove|repair|修复|help|帮助|readme|说明|manual|用户手册|documentation|文档|website|官网|官方网站|访问官网|visit\s*web|license|许可|release\s*notes|更新日志|what'?s\s*new|产品更新|检查更新|check\s*for\s*updates|sample|示例|faq|support|支持|feedback|反馈|注册|激活|buy|购买|tutorial|教程|skin|皮肤|maintenance|维护|driver|drivers|runtime|redistributable|sdk|service|services|component|components|helper|language\s*pack|targeting\s*pack|online\s*services|anti.?cheat|gameinput|computing\s+improvement|system\s+clr\s+types|运行库|驱动|组件|服务|语言包|目标包)(\s|$)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly Regex JunkTargetName = new(
+        @"^(unins\d*|uninstall|uninst|uninstaller|setup|install|installer|update|updater|crash|crashpad|crashreport|report|helper|service|vc_redist.*|vcredist.*|dxsetup|dotnet.*|directx.*)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    private static readonly HashSet<string> ShellTargets = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe", "mshta.exe",
+        "rundll32.exe", "regsvr32.exe", "msiexec.exe", "explorer.exe", "conhost.exe",
+    };
+
+    public static bool IsJunkName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return true;
+        }
+
+        var trimmed = name.Trim();
+        if (trimmed.Length <= 1)
+        {
+            return true;
+        }
+
+        if (trimmed is "产品管理中心" or "皮肤盒子" or "皮肤下载" or "设置向导" or
+            "输入法修复器" or "配置工具" or "Administrative Tools" or "Windows 工具" or
+            "AntiCheatExpert" or "提示")
+        {
+            return true;
+        }
+
+        return JunkName.IsMatch(trimmed);
+    }
+
+    public static bool IsJunkShortcutName(string? name) => IsJunkName(name);
+
+    public static bool IsJunkTarget(string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return true;
+        }
+
+        var fileName = Path.GetFileNameWithoutExtension(target.Trim().Trim('"'));
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return true;
+        }
+
+        if (ShellTargets.Contains(Path.GetFileName(target.Trim().Trim('"'))))
+        {
+            return true;
+        }
+
+        if (JunkTargetName.IsMatch(fileName))
+        {
+            return true;
+        }
+
+        var lower = target.ToLowerInvariant();
+        return lower.Contains("\\unins") ||
+               lower.Contains("\\uninstall") ||
+               lower.Contains("\\update") ||
+               lower.Contains("\\crashreport") ||
+               lower.Contains("\\setup.exe") ||
+               lower.Contains("\\installer.exe") ||
+               lower.Contains("\\programdata\\package cache\\") ||
+               lower.Contains("\\appdata\\roaming\\microsoft\\installer\\") ||
+               lower.Contains("\\windows\\installer\\");
+    }
+
+    public static bool IsSogouComponent(string name, string target)
+    {
+        if (string.IsNullOrWhiteSpace(target) ||
+            !target.Contains("Sogou", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return name.Trim() is "设置" or "输入法管理器" or "皮肤盒子" or "皮肤下载" or
+            "设置向导" or "输入法修复器" or "产品管理中心";
+    }
+
+    public static bool IsJunkUwp(string? name)
+    {
+        if (IsJunkName(name))
+        {
+            return true;
+        }
+
+        var value = name!.Trim();
+        if (value.StartsWith("EShare Audio", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("EShare Camera", StringComparison.OrdinalIgnoreCase) ||
+            value.StartsWith("EShare Virtual Monitor", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("ESystemRemoteService", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return value.Equals("反馈中心", StringComparison.OrdinalIgnoreCase) ||
+               value.Equals("获取帮助", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("预览体验计划", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("快速助手", StringComparison.OrdinalIgnoreCase) ||
+               value.Equals("入门", StringComparison.OrdinalIgnoreCase) ||
+               value.Contains("Spotlight", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsLikelyPackagedAlias(string? aumid)
+    {
+        if (string.IsNullOrWhiteSpace(aumid) || aumid.Contains('!'))
+        {
+            return false;
+        }
+
+        if (aumid.StartsWith('{') || aumid.Contains("://") || aumid.Contains('\\') || aumid.Contains('/'))
+        {
+            return false;
+        }
+
+        if (aumid.StartsWith("Microsoft.AutoGenerated", StringComparison.OrdinalIgnoreCase) ||
+            aumid.StartsWith("Microsoft.Windows.", StringComparison.OrdinalIgnoreCase) ||
+            aumid.StartsWith("Microsoft.Office.", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return aumid.Contains('.') && aumid.Length < 160;
+    }
+}

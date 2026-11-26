@@ -1,0 +1,449 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using SoftIndex.Models;
+using SoftIndex.Services;
+
+namespace SoftIndex;
+
+public partial class MainWindow : Window
+{
+    private const int WmNcLButtonDown = 0xA1;
+    private const int HtCaption = 2;
+    private const int DwmwaWindowCornerPreference = 33;
+
+    private readonly AppRepository _repository = new();
+    private readonly JsonSerializerOptions _jsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private readonly CancellationTokenSource _cancellation = new();
+    private bool _navigationReady;
+    private bool _scanInProgress;
+    private bool _closing;
+    private bool _customMaximized;
+    private Rect _normalBounds;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "app.png");
+        if (File.Exists(logoPath))
+        {
+            var logo = new BitmapImage(new Uri(logoPath));
+            logo.Freeze();
+            LogoImage.Source = logo;
+            Icon = logo;
+        }
+
+        Loaded += async (_, _) => await InitializeWebViewAsync();
+    }
+
+    private async Task InitializeWebViewAsync()
+    {
+        try
+        {
+            var environment = await CoreWebView2Environment.CreateAsync(
+                browserExecutableFolder: null,
+                userDataFolder: _repository.WebViewDataDirectory);
+
+            await WebView.EnsureCoreWebView2Async(environment);
+            WebView.DefaultBackgroundColor = System.Drawing.Color.FromArgb(0x0B, 0x0D, 0x12);
+
+            var settings = WebView.CoreWebView2.Settings;
+            settings.IsStatusBarEnabled = false;
+            settings.AreDefaultContextMenusEnabled = false;
+            settings.IsZoomControlEnabled = false;
+            settings.AreDevToolsEnabled = Environment.GetEnvironmentVariable("SOFTINDEX_DEV") == "1";
+            settings.IsSwipeNavigationEnabled = false;
+            settings.AreHostObjectsAllowed = false;
+            settings.IsGeneralAutofillEnabled = false;
+            settings.IsPasswordAutosaveEnabled = false;
+
+            var webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+            if (!Directory.Exists(webRoot))
+            {
+                throw new DirectoryNotFoundException("找不到界面资源目录：" + webRoot);
+            }
+
+            WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                "softindex.local", webRoot, CoreWebView2HostResourceAccessKind.DenyCors);
+            WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                "icons.softindex.local", _repository.IconsDirectory, CoreWebView2HostResourceAccessKind.DenyCors);
+
+            WebView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
+            WebView.CoreWebView2.NavigationCompleted += OnNavigationCompleted;
+            WebView.CoreWebView2.NewWindowRequested += (_, e) =>
+            {
+                e.Handled = true;
+                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) &&
+                    (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+                {
+                    Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+                }
+            };
+            WebView.CoreWebView2.ProcessFailed += OnProcessFailed;
+
+            WebView.CoreWebView2.Navigate("https://softindex.local/index.html");
+        }
+        catch (Exception ex)
+        {
+            LoadingLayer.Visibility = Visibility.Collapsed;
+            MessageBox.Show(
+                "无法启动界面组件。\n\n请确认电脑已安装 Microsoft Edge WebView2 Runtime。\n\n" + ex.Message,
+                "软件索引", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
+    {
+        if (!e.IsSuccess)
+        {
+            LoadingLayer.Visibility = Visibility.Collapsed;
+            MessageBox.Show("界面加载失败，请重新启动软件索引。", "软件索引",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        _navigationReady = true;
+        LoadingLayer.Visibility = Visibility.Collapsed;
+        SendState();
+        _ = StartScanAsync();
+    }
+
+    private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            var root = doc.RootElement;
+            var action = GetString(root, "action");
+
+            switch (action)
+            {
+                case "ready":
+                    if (!_navigationReady)
+                    {
+                        return;
+                    }
+                    SendState();
+                    if (!_scanInProgress)
+                    {
+                        _ = StartScanAsync();
+                    }
+                    break;
+
+                case "getState":
+                    SendState();
+                    break;
+
+                case "launch":
+                    HandleLaunch(GetString(root, "id"));
+                    break;
+
+                case "openFolder":
+                    HandleOpenFolder(GetString(root, "id"));
+                    break;
+
+                case "favorite":
+                    HandleFavorite(GetString(root, "id"), GetBool(root, "favorite"));
+                    break;
+
+                case "setCategory":
+                    HandleSetCategory(GetString(root, "id"), GetString(root, "category"));
+                    break;
+
+                case "rescan":
+                    if (_scanInProgress)
+                    {
+                        Post(new { type = "toast", message = "正在扫描，请稍等片刻。" });
+                    }
+                    else
+                    {
+                        _ = StartScanAsync();
+                    }
+                    break;
+
+                case "window":
+                    HandleWindowCommand(GetString(root, "cmd"));
+                    break;
+
+                case "openDataFolder":
+                    OpenDataFolder();
+                    break;
+
+                case "copyText":
+                    try
+                    {
+                        Clipboard.SetText(GetString(root, "text"));
+                        Post(new { type = "toast", message = "已复制到剪贴板" });
+                    }
+                    catch
+                    {
+                        Post(new { type = "toast", message = "复制失败" });
+                    }
+                    break;
+            }
+        }
+        catch
+        {
+            // Ignore malformed messages from the local UI.
+        }
+    }
+
+    private void HandleLaunch(string id)
+    {
+        var result = _repository.Launch(id);
+        Post(new
+        {
+            type = "launchResult",
+            ok = result.Ok,
+            message = result.Message,
+            id,
+            recent = _repository.Settings.Recent,
+        });
+    }
+
+    private void HandleOpenFolder(string id)
+    {
+        var result = _repository.OpenFolder(id);
+        Post(new { type = "folderResult", ok = result.Ok, message = result.Message, id });
+    }
+
+    private void HandleFavorite(string id, bool favorite)
+    {
+        var value = _repository.ToggleFavorite(id, favorite);
+        Post(new { type = "favoriteChanged", id, favorite = value });
+    }
+
+    private void HandleSetCategory(string id, string category)
+    {
+        var app = _repository.SetCategory(id, category);
+        Post(new { type = "appUpdated", app });
+    }
+
+    private async Task StartScanAsync()
+    {
+        if (_scanInProgress || _closing)
+        {
+            return;
+        }
+
+        _scanInProgress = true;
+        Post(new { type = "scanStarted" });
+        var progress = new Progress<ScanProgress>(p => Post(new
+        {
+            type = "progress",
+            phase = p.Phase,
+            message = p.Message,
+            percent = p.Percent,
+        }));
+
+        try
+        {
+            await _repository.RefreshAsync(progress, _cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Closing.
+        }
+        finally
+        {
+            _scanInProgress = false;
+        }
+
+        if (_closing)
+        {
+            return;
+        }
+
+        SendState();
+        if (!string.IsNullOrWhiteSpace(_repository.LastError))
+        {
+            Post(new { type = "toast", message = _repository.LastError });
+        }
+    }
+
+    private void SendState()
+    {
+        if (_closing)
+        {
+            return;
+        }
+        Post(_repository.BuildState());
+    }
+
+    private void Post(object payload)
+    {
+        try
+        {
+            if (WebView.CoreWebView2 is null)
+            {
+                return;
+            }
+            var json = JsonSerializer.Serialize(payload, _jsonOptions);
+            WebView.CoreWebView2.PostWebMessageAsJson(json);
+        }
+        catch
+        {
+            // The window may be closing.
+        }
+    }
+
+    private void HandleWindowCommand(string command)
+    {
+        switch (command)
+        {
+            case "minimize":
+                WindowState = WindowState.Minimized;
+                break;
+            case "maximize":
+                ToggleMaximize();
+                break;
+            case "close":
+                Close();
+                break;
+            case "drag":
+                if (_customMaximized)
+                {
+                    RestoreWindow();
+                }
+                ReleaseCapture();
+                SendMessage(new System.Windows.Interop.WindowInteropHelper(this).Handle,
+                    WmNcLButtonDown, (IntPtr)HtCaption, IntPtr.Zero);
+                break;
+        }
+    }
+
+    private void ToggleMaximize()
+    {
+        if (_customMaximized)
+        {
+            RestoreWindow();
+            return;
+        }
+
+        _normalBounds = new Rect(Left, Top, Width, Height);
+        WindowState = WindowState.Normal;
+        var area = SystemParameters.WorkArea;
+        Left = area.Left;
+        Top = area.Top;
+        Width = area.Width;
+        Height = area.Height;
+        _customMaximized = true;
+        Post(new { type = "windowState", maximized = true });
+    }
+
+    private void RestoreWindow()
+    {
+        if (!_customMaximized)
+        {
+            return;
+        }
+
+        _customMaximized = false;
+        Left = _normalBounds.Left;
+        Top = _normalBounds.Top;
+        Width = _normalBounds.Width;
+        Height = _normalBounds.Height;
+        Post(new { type = "windowState", maximized = false });
+    }
+
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            WindowState = WindowState.Normal;
+            ToggleMaximize();
+        }
+    }
+
+    private void Window_SourceInitialized(object? sender, EventArgs e)
+    {
+        try
+        {
+            var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            var preference = 2;
+            _ = DwmSetWindowAttribute(handle, DwmwaWindowCornerPreference, ref preference, sizeof(int));
+        }
+        catch
+        {
+            // Rounded corners are a nice-to-have on Windows 11.
+        }
+    }
+
+    private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        _closing = true;
+        _cancellation.Cancel();
+        try
+        {
+            WebView.Dispose();
+        }
+        catch
+        {
+            // Ignore disposal races while closing.
+        }
+    }
+
+    private void OnProcessFailed(object? sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited && !_closing)
+        {
+            Post(new { type = "toast", message = "界面进程已退出，请重新打开软件索引。" });
+        }
+    }
+
+    private void OpenDataFolder()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"\"{_repository.DataPath}\"",
+                UseShellExecute = true,
+            });
+        }
+        catch
+        {
+            // Not critical.
+        }
+    }
+
+    private static string GetString(JsonElement element, string name)
+    {
+        return element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? ""
+            : "";
+    }
+
+    private static bool GetBool(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value))
+        {
+            return false;
+        }
+        return value.ValueKind == JsonValueKind.True ||
+               (value.ValueKind == JsonValueKind.String &&
+                bool.TryParse(value.GetString(), out var result) && result);
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+}

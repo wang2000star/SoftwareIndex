@@ -1,0 +1,28 @@
+# .NET build output
+bin/
+obj/
+artifacts/
+dist/
+.vs/
+
+# IDE
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Debug / logs
+*.pdb
+*.log
+
+# Runtime data
+data/
+portable.flag
+
+# Build tools downloaded locally
+tools/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini

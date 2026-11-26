@@ -1,0 +1,476 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using SoftIndex.Models;
+using TinyPinyin;
+
+namespace SoftIndex.Services;
+
+public sealed class KnowledgeInfo
+{
+    public string Category { get; init; } = "other";
+    public string Description { get; init; } = "";
+    public string[] Aliases { get; init; } = Array.Empty<string>();
+}
+
+public static class KnowledgeBase
+{
+    private sealed record Entry(Regex Regex, string Category, string Description, string[] Aliases);
+
+    private static readonly List<Entry> Entries = new();
+    private static readonly Dictionary<string, string[]> ExtraAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["微信"] = new[] { "wechat", "weixin", "wx", "聊天" },
+        ["WeChat"] = new[] { "微信", "weixin", "wx", "聊天" },
+        ["QQ"] = new[] { "qq", "聊天" },
+        ["腾讯会议"] = new[] { "wemeet", "tencent meeting", "meeting", "会议" },
+        ["腾讯视频"] = new[] { "qqlive", "视频", "videos" },
+        ["QQ音乐"] = new[] { "qqmusic", "music", "音乐" },
+        ["阿里云盘"] = new[] { "aliyunpan", "adrive", "云盘", "网盘" },
+        ["百度网盘"] = new[] { "baidunetdisk", "baidu", "云盘", "网盘" },
+        ["夸克网盘"] = new[] { "quark", "云盘", "网盘" },
+        ["Gopeed"] = new[] { "gopeed", "下载", "download" },
+        ["7-Zip"] = new[] { "7z", "7zip", "压缩", "解压", "zip" },
+        ["Everything"] = new[] { "everything", "搜索", "文件搜索", "search" },
+        ["EverythingToolbar"] = new[] { "everything", "搜索", "toolbar" },
+        ["WPS Office"] = new[] { "wps", "office", "办公" },
+        ["WPS文字"] = new[] { "wps", "word", "文字", "文档" },
+        ["WPS表格"] = new[] { "wps", "excel", "表格" },
+        ["WPS演示"] = new[] { "wps", "ppt", "powerpoint", "演示" },
+        ["WPS PDF"] = new[] { "wps", "pdf" },
+        ["Word"] = new[] { "word", "doc", "文档" },
+        ["Excel"] = new[] { "excel", "表格" },
+        ["PowerPoint"] = new[] { "powerpoint", "ppt", "幻灯片" },
+        ["OneNote"] = new[] { "onenote", "笔记", "note" },
+        ["Outlook"] = new[] { "outlook", "邮件", "mail" },
+        ["Visual Studio Code"] = new[] { "vscode", "vs code", "编辑器", "code" },
+        ["Visual Studio 2022"] = new[] { "vs", "devenv", "ide" },
+        ["Android Studio"] = new[] { "android", "安卓" },
+        ["DevEco Studio"] = new[] { "deveco", "harmony", "鸿蒙" },
+        ["Adobe Illustrator"] = new[] { "ai", "illustrator", "矢量" },
+        ["Adobe Photoshop"] = new[] { "ps", "photoshop", "修图" },
+        ["GIMP"] = new[] { "gimp", "修图", "image" },
+        ["Inkscape"] = new[] { "inkscape", "svg", "矢量" },
+        ["OpenShot"] = new[] { "openshot", "剪辑", "视频剪辑" },
+        ["EV录屏"] = new[] { "ev", "录屏", "screen recorder" },
+        ["AIMP"] = new[] { "aimp", "music", "音乐播放器" },
+        ["Clash Verge"] = new[] { "clash", "vpn", "proxy", "代理" },
+        ["Wireshark"] = new[] { "wireshark", "抓包", "网络分析" },
+        ["PuTTY"] = new[] { "putty", "ssh", "telnet", "远程" },
+        ["Docker Desktop"] = new[] { "docker", "容器", "container" },
+        ["WSL"] = new[] { "wsl", "linux", "ubuntu", "子系统" },
+        ["HWiNFO"] = new[] { "hwinfo", "硬件", "温度", "hardware" },
+        ["CrystalDiskInfo"] = new[] { "crystaldiskinfo", "硬盘", "ssd", "健康" },
+        ["DiskGenius"] = new[] { "diskgenius", "分区", "磁盘" },
+        ["分区助手"] = new[] { "aomei", "partition", "分区" },
+        ["傲梅轻松备份"] = new[] { "aomei", "backup", "备份" },
+        ["图吧工具箱"] = new[] { "图吧", "硬件检测", "toolbox" },
+        ["KeyStore Explorer"] = new[] { "keystore", "证书", "java" },
+        ["VeraCrypt"] = new[] { "veracrypt", "加密", "encryption" },
+        ["TrueCrypt"] = new[] { "truecrypt", "加密", "encryption" },
+        ["Wallpaper Engine"] = new[] { "wallpaper", "壁纸", "动态壁纸" },
+        ["Seelen UI"] = new[] { "seelen", "桌面美化", "taskbar" },
+        ["AutoHotkey"] = new[] { "ahk", "autohotkey", "自动化", "快捷键" },
+        ["DeepSeek Harness"] = new[] { "deepseek", "dsh", "ai", "编程助手" },
+        ["GitHub Copilot CLI"] = new[] { "copilot", "github", "ai", "命令行" },
+        ["豆包"] = new[] { "doubao", "ai", "聊天" },
+        ["TRAE CN"] = new[] { "trae", "ai", "ide" },
+        ["Reasonix"] = new[] { "reasonix", "ai" },
+        ["WorkBuddy"] = new[] { "workbuddy", "ai", "办公" },
+        ["ZCode"] = new[] { "zcode", "ai", "code" },
+        ["Steam"] = new[] { "steam", "游戏", "game" },
+        ["Epic Games Launcher"] = new[] { "epic", "游戏", "game" },
+        ["洛克王国：世界"] = new[] { "洛克王国", "洛克", "game" },
+        ["七龙珠 电光炸裂！ZERO"] = new[] { "dragon ball", "sparking", "七龙珠", "game" },
+        ["人类一败涂地"] = new[] { "human fall flat", "人类一败涂地", "game" },
+        ["Cypher"] = new[] { "cypher", "game" },
+        ["Stardew Valley"] = new[] { "stardew", "星露谷", "game" },
+        ["搜狗输入法"] = new[] { "sogou", "输入法", "ime", "打字" },
+        ["PDF编辑转换器"] = new[] { "pdf", "sogou pdf", "转换" },
+        ["联想智能会议助手"] = new[] { "lenovo", "会议", "meeting" },
+        ["联想智能引擎"] = new[] { "lenovo", "lenovo smart engine", "系统优化" },
+    };
+
+    static KnowledgeBase()
+    {
+        Add(@"deepseek\s*harness|\bdsh\b", "ai", "本地 AI 编程助手与智能工作台，支持对话和代码任务。", "deepseek", "dsh", "ai");
+        Add(@"\bdoubao\b|豆包", "ai", "字节跳动 AI 助手，可用于对话、写作、翻译和问答。", "doubao", "ai", "聊天");
+        Add(@"\btrae\b", "ai", "AI 编程 IDE，支持智能补全、代码生成与项目开发。", "trae", "ai", "ide");
+        Add(@"\breasonix\b", "ai", "AI 助手与智能工作工具。", "reasonix", "ai");
+        Add(@"\bworkbuddy\b", "ai", "AI 办公助手，辅助处理日常工作任务。", "workbuddy", "ai", "办公");
+        Add(@"\bzcode\b", "ai", "AI 编程与开发工具。", "zcode", "ai", "code");
+        Add(@"copilot", "ai", "GitHub Copilot 命令行助手，在终端里用 AI 辅助编程。", "copilot", "github copilot", "ai");
+        Add(@"visual\s*studio\s*code|\bvscode\b|\bcode\.exe\b", "dev", "轻量级代码编辑器，支持多语言、调试、Git 与插件扩展。", "vscode", "vs code", "编辑器", "code");
+        Add(@"visual\s*studio(?!\s*code)|\bdevenv\.exe\b", "dev", "微软集成开发环境，用于 .NET、C++ 等项目管理与调试。", "vs", "visual studio", "ide");
+        Add(@"android\s*studio", "dev", "Android 应用开发 IDE，包含模拟器、调试和 Gradle 工具。", "android", "安卓", "ide");
+        Add(@"deveco", "dev", "鸿蒙 HarmonyOS 应用开发 IDE。", "harmony", "鸿蒙", "deveco");
+        Add(@"git\s*lfs", "dev", "Git 大文件存储扩展，管理仓库中的大型二进制文件。", "git lfs", "git");
+        Add(@"github\s*cli|\bgh\.exe\b", "dev", "GitHub 官方命令行工具，管理仓库、Issue 和 Pull Request。", "gh", "github", "cli");
+        Add(@"\bgit\b|git-bash|git-cmd", "dev", "分布式版本控制工具，用于代码版本管理与协作。", "git", "版本控制");
+        Add(@"\bnvm\b", "dev", "Node.js 版本管理器，可切换不同 Node 版本。", "nvm", "node");
+        Add(@"\bpython\b|python3", "dev", "Python 编程语言运行环境与开发工具。", "python", "py");
+        Add(@"anaconda|miniconda", "dev", "Python 数据科学发行版，包含 conda、Jupyter 和常用库。", "conda", "python", "jupyter");
+        Add(@"docker", "dev", "容器开发与运行平台，快速构建和隔离应用环境。", "docker", "container", "容器");
+        Add(@"\bwsl\b|ubuntu-", "dev", "Windows 上的 Linux 子系统，可直接运行 Linux 工具链。", "wsl", "linux", "ubuntu", "子系统");
+        Add(@"\bqt\b", "dev", "跨平台 C++/QML 开发框架与工具链。", "qt", "c++");
+        Add(@"vivado|vitis|xilinx", "dev", "Xilinx FPGA 开发、综合与嵌入式软件工具。", "xilinx", "fpga", "vivado", "vitis");
+        Add(@"tex\s*live|texdoctk", "dev", "TeX 排版系统与宏包集合，用于论文和技术文档。", "latex", "tex", "论文");
+        Add(@"wolfram|mathematica", "study", "Wolfram 数学计算、符号运算与知识引擎。", "mathematica", "math", "数学");
+        Add(@"visual\s*studio\s*installer|blend\s*for\s*visual", "dev", "Visual Studio 相关开发工具。", "visual studio", "dev");
+        Add(@"\bputty\b", "network", "SSH/Telnet 远程连接客户端。", "ssh", "telnet", "远程");
+        Add(@"wireshark", "network", "网络协议抓包与分析工具。", "抓包", "网络分析", "pcap");
+        Add(@"clash|\bv2ray\b|\bproxy\b", "network", "网络代理客户端，用于规则分流和科学上网。", "clash", "vpn", "代理");
+        Add(@"uu加速器|uu\s*加速", "network", "网易 UU 游戏加速器，降低外服游戏延迟。", "uu", "加速器", "游戏加速");
+        Add(@"uu远程|gameviewer", "network", "网易 UU 远程控制工具，可远程操作电脑。", "uu", "远程控制", "远程");
+        Add(@"eshare", "network", "无线投屏与多屏互动工具。", "投屏", "eshare", "screen share");
+        Add(@"google\s*chrome|\bchrome\b", "network", "Google 出品的网页浏览器，支持扩展与多标签。", "chrome", "浏览器", "browser");
+        Add(@"microsoft\s*edge|\bmsedge\b", "network", "微软 Edge 浏览器，基于 Chromium，支持扩展和垂直标签。", "edge", "浏览器", "browser");
+        Add(@"firefox", "network", "Mozilla Firefox 网页浏览器，注重隐私与开放标准。", "firefox", "浏览器", "browser");
+        Add(@"remote\s*desktop|远程桌面", "network", "Windows 远程桌面连接工具。", "rdp", "远程", "remote");
+        Add(@"腾讯会议|wemeet|tencent\s*meeting", "chat", "腾讯视频会议工具，支持多人通话、屏幕共享和录制。", "wemeet", "meeting", "会议");
+        Add(@"微信|wechat|weixin", "chat", "腾讯即时通讯工具，支持聊天、支付、小程序和文件传输。", "微信", "wechat", "weixin", "wx", "聊天");
+        Add(@"qq音乐|qqmusic", "media", "腾讯 QQ 音乐播放器，支持在线音乐与本地播放。", "qqmusic", "music", "音乐");
+        Add(@"\bqq\b", "chat", "腾讯 QQ 即时通讯工具，支持聊天、群组和文件传输。", "qq", "聊天");
+        Add(@"钉钉|dingtalk|飞书|feishu|lark|telegram|discord|\bslack\b", "chat", "即时通讯与团队协作应用。", "chat", "聊天", "协作");
+        Add(@"阿里云盘|adrive", "cloud", "阿里云盘客户端，用于云端文件存储、同步和分享。", "aliyunpan", "adrive", "云盘", "网盘");
+        Add(@"百度网盘|baidunetdisk", "cloud", "百度网盘客户端，用于文件备份、下载和分享。", "baidu", "云盘", "网盘");
+        Add(@"夸克网盘|quark", "cloud", "夸克网盘客户端，用于文件存储、下载与备份。", "quark", "云盘", "网盘");
+        Add(@"gopeed", "cloud", "轻量级多协议下载器，支持 HTTP、BitTorrent 等。", "gopeed", "下载", "download");
+        Add(@"迅雷|thunder|\bidm\b|motrix|qbittorrent|utorrent", "cloud", "下载工具，用于文件下载与传输。", "下载", "download", "torrent");
+        Add(@"7-zip|winrar|bandizip|peazip", "system", "压缩与解压工具，支持 7z、ZIP、RAR 等常见格式。", "7z", "7zip", "压缩", "解压", "zip");
+        Add(@"everythingtoolbar", "system", "把 Everything 的文件搜索集成到 Windows 任务栏。", "everything", "搜索", "toolbar");
+        Add(@"\beverything\b", "system", "毫秒级文件名搜索工具，快速定位本机文件和文件夹。", "everything", "搜索", "文件搜索", "search");
+        Add(@"mem\s*reduct", "hardware", "轻量级内存清理工具，可释放工作集和系统缓存。", "mem reduct", "内存清理", "memory");
+        Add(@"crystaldiskinfo", "hardware", "硬盘健康检测工具，查看 SMART 状态和温度。", "硬盘", "ssd", "smart");
+        Add(@"hwinfo", "hardware", "硬件信息检测与传感器监控工具，查看温度、电压和频率。", "硬件", "温度", "传感器");
+        Add(@"diskgenius", "hardware", "磁盘分区、数据恢复与备份工具。", "分区", "磁盘", "数据恢复");
+        Add(@"分区助手|partition\s*assistant", "hardware", "磁盘分区管理与无损调整工具。", "aomei", "partition", "分区");
+        Add(@"傲梅轻松备份|backupper", "hardware", "系统、磁盘和文件备份还原工具。", "aomei", "backup", "备份");
+        Add(@"图吧工具箱", "hardware", "硬件检测、跑分与系统维护工具合集。", "图吧", "硬件检测", "toolbox");
+        Add(@"samsung\s*magician", "hardware", "三星固态硬盘管理与性能优化工具。", "samsung", "ssd", "硬盘");
+        Add(@"intel.*diagnostic|processor\s*diagnostic", "hardware", "英特尔处理器诊断与稳定性测试工具。", "intel", "cpu", "诊断");
+        Add(@"intel.*arc|intel.*driver|driverdoc|lenovo\s*vantage", "hardware", "硬件驱动、设备管理与性能优化工具。", "driver", "驱动", "hardware");
+        Add(@"lenovo\s*smart|联想智能引擎|lenovo\s*appearance", "system", "联想电脑的智能优化与系统管理工具。", "lenovo", "联想", "系统优化");
+        Add(@"autohotkey|\bahk\b", "system", "Windows 自动化脚本工具，可用快捷键和脚本自动操作。", "ahk", "自动化", "快捷键");
+        Add(@"seelen\s*ui", "system", "Windows 桌面美化与任务栏定制工具。", "seelen", "桌面美化", "taskbar");
+        Add(@"wallpaper\s*engine|壁纸引擎", "system", "动态壁纸与桌面美化工具，支持创意工坊壁纸。", "wallpaper", "壁纸", "动态壁纸");
+        Add(@"powertoys", "system", "微软官方 Windows 效率工具集，包含窗口管理、取色等。", "powertoys", "效率", "windows");
+        Add(@"key\s*store\s*explorer|keystore", "security", "Java 密钥库与证书管理工具。", "keystore", "证书", "java");
+        Add(@"veracrypt|truecrypt", "security", "磁盘与文件加密工具，创建加密卷保护隐私数据。", "加密", "encryption", "隐私");
+        Add(@"bitwarden|keepass|1password|火绒|360安全|windows\s*安全|defender|kaspersky|norton|antivirus", "security", "安全防护、密码管理或病毒查杀工具。", "安全", "security", "杀毒");
+        Add(@"adobe\s*illustrator|\billustrator\b", "design", "Adobe 矢量图形设计软件，用于插画、Logo 和排版。", "ai", "illustrator", "矢量");
+        Add(@"adobe\s*photoshop|\bphotoshop\b", "design", "Adobe 图像处理软件，用于修图、合成和数字绘画。", "ps", "photoshop", "修图");
+        Add(@"\bgimp\b", "design", "开源图像编辑软件，支持修图、合成和插件。", "gimp", "修图", "image");
+        Add(@"inkscape", "design", "开源矢量图形编辑软件，适合 SVG、Logo 和插画。", "svg", "矢量", "vector");
+        Add(@"blender", "design", "开源 3D 建模、动画、渲染与视频编辑软件。", "3d", "建模", "blender");
+        Add(@"openshot", "design", "开源视频剪辑软件，支持多轨时间线和转场效果。", "剪辑", "视频剪辑", "video editor");
+        Add(@"clipchamp|剪映|capcut|davinci|premiere|after\s*effects", "design", "视频剪辑与后期制作工具。", "剪辑", "视频", "video");
+        Add(@"obs\s*studio", "media", "直播推流与屏幕录制软件，支持场景和音频混合。", "obs", "录屏", "直播");
+        Add(@"ev录屏|evcapture", "media", "屏幕录制与直播工具，支持摄像头和麦克风。", "录屏", "screen recorder", "ev");
+        Add(@"aimp|foobar|spotify|网易云音乐|netease\s*cloud\s*music", "media", "音乐播放器，支持本地音频和在线音乐。", "music", "音乐", "播放器");
+        Add(@"腾讯视频|qqlive|爱奇艺|bilibili|vlc|potplayer|\bmpv\b", "media", "视频播放器，支持常见视频格式和在线播放。", "视频", "播放器", "video");
+        Add(@"microsoft\s*office|\bwinword\b|\bexcel\b|\bpowerpnt\b|\bonenote\b|\boutlook\b", "office", "微软 Office 办公套件，处理文档、表格、演示和邮件。", "office", "word", "excel", "ppt");
+        Add(@"\bword\b", "office", "Microsoft Word 文档编辑软件，用于写作和排版。", "word", "doc", "文档");
+        Add(@"\bexcel\b", "office", "Microsoft Excel 电子表格软件，用于数据计算与分析。", "excel", "表格", "数据");
+        Add(@"\bpowerpoint\b|\bppt\b", "office", "Microsoft PowerPoint 演示文稿软件，用于制作幻灯片。", "ppt", "幻灯片", "演示");
+        Add(@"\bonenote\b", "office", "微软 OneNote 笔记软件，支持多设备同步和手写。", "onenote", "笔记", "note");
+        Add(@"\boutlook\b", "office", "微软邮件与日历客户端。", "outlook", "邮件", "mail");
+        Add(@"wps\s*pdf", "office", "WPS PDF 阅读、编辑与格式转换工具。", "pdf", "wps");
+        Add(@"wps\s*文字|\bwps\b", "office", "WPS Office 办公套件，处理文字、表格、演示和 PDF。", "wps", "office", "办公");
+        Add(@"pdf", "office", "PDF 阅读、编辑或格式转换工具。", "pdf", "文档");
+        Add(@"typora", "office", "简洁的 Markdown 编辑器，支持实时预览和导出。", "markdown", "md", "写作");
+        Add(@"zotero", "study", "文献管理与引用工具，收集、整理和引用研究资料。", "文献", "引用", "research");
+        Add(@"obsidian|notion|logseq", "office", "笔记与知识管理工具，支持双向链接和结构化整理。", "笔记", "note", "知识库");
+        Add(@"anki|多邻国|duolingo|词典|dictionary", "study", "学习、记忆或语言查询工具。", "学习", "study", "词典");
+        Add(@"steam", "game", "Steam 游戏平台，购买、下载、管理和启动游戏。", "steam", "游戏", "game");
+        Add(@"epic\s*games", "game", "Epic Games 游戏平台与启动器。", "epic", "游戏", "game");
+        Add(@"洛克王国|rock\s*kingdom", "game", "腾讯洛克王国系列游戏。", "洛克王国", "game");
+        Add(@"dragon\s*ball|sparking|七龙珠", "game", "《七龙珠 电光炸裂！ZERO》格斗游戏。", "dragon ball", "七龙珠", "game");
+        Add(@"human\s*fall\s*flat|人类一败涂地", "game", "《人类一败涂地》物理益智合作游戏。", "human fall flat", "game");
+        Add(@"\bcypher\b", "game", "Cypher 解谜射击游戏。", "cypher", "game");
+        Add(@"stardew\s*valley|星露谷", "game", "《星露谷物语》农场经营与生活模拟游戏。", "stardew", "星露谷", "game");
+        Add(@"\bxbox\b|solitaire|纸牌", "game", "Xbox 游戏服务或休闲游戏。", "xbox", "game");
+        Add(@"\bvmware\b|virtualbox|hyper-v", "system", "虚拟机软件，在电脑上运行多个独立操作系统。", "vm", "虚拟机", "virtual machine");
+        Add(@"windows\s*terminal|\bterminal\b|命令提示符|powershell", "system", "终端与命令行工具，用于执行命令和脚本。", "terminal", "shell", "命令行");
+        Add(@"\bcalculator\b|计算器", "system", "Windows 计算器，支持标准、科学和程序员模式。", "calculator", "计算", "calc");
+        Add(@"\bnotepad\b|记事本", "system", "Windows 记事本，快速记录和编辑纯文本。", "notepad", "文本", "txt");
+        Add(@"\bpaint\b|画图", "design", "Windows 画图，进行简单的图像绘制和编辑。", "paint", "画图", "绘图");
+        Add(@"截图工具|snipping\s*tool|snipaste", "system", "屏幕截图与标注工具，快速截取屏幕区域。", "截图", "screenshot", "snip");
+        Add(@"\bphotos\b|照片", "media", "照片查看与管理应用，支持相册和简单编辑。", "photos", "图片", "相册");
+        Add(@"camera|相机", "media", "使用摄像头拍照和录像。", "camera", "相机", "拍照");
+        Add(@"时钟|clock", "system", "时钟、计时器与专注工具。", "clock", "计时", "timer");
+        Add(@"录音机|sound\s*recorder", "media", "录制麦克风音频并保存。", "录音", "record", "audio");
+        Add(@"媒体播放器|media\s*player|电影和电视|zune", "media", "播放本地音乐和视频。", "media", "player", "视频");
+        Add(@"地图|maps", "system", "地图与位置查询应用。", "maps", "地图", "导航");
+        Add(@"天气|weather", "system", "天气查询与预报应用。", "weather", "天气");
+        Add(@"邮件|\bmail\b|日历|calendar", "office", "邮件、日历与日程管理应用。", "mail", "邮件", "calendar");
+        Add(@"待办|to\s*do", "office", "任务与待办事项管理应用。", "todo", "待办", "任务");
+        Add(@"便笺|sticky\s*notes", "office", "便笺记事应用，快速记录临时想法。", "sticky notes", "便笺", "note");
+        Add(@"手机连接|phone\s*link", "system", "连接手机与电脑，同步通知、消息和照片。", "phone link", "手机", "连接");
+        Add(@"microsoft\s*store|\bstore\b", "system", "微软应用商店，安装和更新 Windows 应用。", "store", "商店", "应用商店");
+        Add(@"放大镜|magnify|讲述人|narrator|语音访问|voice\s*access", "system", "Windows 辅助功能工具。", "辅助", "accessibility");
+        Add(@"搜狗输入法|sogou.*输入法|\bime\b", "system", "搜狗拼音输入法，支持中文输入、词库和皮肤。", "sogou", "输入法", "ime", "打字");
+        Add(@"pdf编辑转换器|sogou\s*pdf", "office", "PDF 阅读、编辑与格式转换工具。", "pdf", "转换");
+        Add(@"联想智能会议助手|ai\s*meeting", "chat", "联想智能会议助手，支持会议记录和语音转写。", "lenovo", "会议", "meeting");
+        Add(@"联想智能引擎", "system", "联想电脑智能优化与系统管理工具。", "lenovo", "联想", "系统优化");
+        Add(@"\bwps\b", "office", "WPS Office 办公套件，处理文字、表格、演示和 PDF。", "wps", "office", "办公");
+        Add(@"deepseek", "ai", "DeepSeek AI 助手，支持对话、写作、编程与知识问答。", "deepseek", "ai");
+        Add(@"\bclaude\b|chatgpt|\bgemini\b", "ai", "AI 对话助手，用于问答、写作和内容生成。", "ai", "chat");
+        Add(@"ai工具箱|ai\s*toolbox", "ai", "AI 工具聚合入口。", "ai", "工具箱");
+        Add(@"utools", "system", "uTools 效率工具集，通过关键词快速调用插件和功能。", "utools", "效率", "工具");
+        Add(@"v2rayn|\bv2ray\b", "network", "V2Ray 代理客户端，用于网络分流与代理连接。", "v2ray", "代理", "vpn");
+        Add(@"dnsjumper", "network", "DNS 服务器测速与切换工具。", "dns", "网络");
+        Add(@"realvnc|vncviewer|\bvnc\b", "network", "VNC 远程桌面客户端，连接并控制远程电脑。", "vnc", "远程", "remote");
+        Add(@"wiztree", "hardware", "磁盘空间分析工具，快速查看文件夹和文件占用。", "磁盘", "空间", "disk");
+        Add(@"losslesscut", "media", "无损视频剪切工具，快速裁剪音视频片段。", "视频", "剪辑", "video");
+        Add(@"\bqimgv\b", "media", "轻量级图片查看器，支持快速浏览和缩放。", "图片", "看图", "image");
+        Add(@"asn1editor", "dev", "ASN.1 数据结构编辑与查看工具。", "asn1", "开发");
+        Add(@"openssl", "dev", "OpenSSL 加密库与命令行工具，用于证书和加密操作。", "ssl", "证书", "加密");
+        Add(@"\bgeek\b", "system", "Geek Uninstaller 软件卸载与残留清理工具。", "卸载", "uninstall", "清理");
+        Add(@"application verifier|app\s*cert\s*kit|\bwindbg\b", "dev", "Windows 开发、调试与应用程序验证工具。", "debug", "开发", "windows");
+        Add(@"character\s*map|charmap", "system", "Windows 字符映射表，查看和复制特殊字符。", "字符", "char", "unicode");
+        Add(@"dfrgui|defrag", "hardware", "Windows 磁盘碎片整理与驱动器优化工具。", "碎片", "磁盘", "优化");
+        Add(@"iscsi", "network", "iSCSI 发起程序，连接网络存储设备。", "iscsi", "存储", "网络");
+        Add(@"live\s*captions", "system", "Windows 实时字幕辅助功能。", "字幕", "辅助");
+        Add(@"memory\s*diagnostics|mdsched", "hardware", "Windows 内存诊断工具，检查内存硬件问题。", "内存", "诊断");
+        Add(@"odbc", "dev", "ODBC 数据源管理器，配置数据库连接。", "数据库", "odbc");
+        Add(@"on-screen\s*keyboard|\bosk\b", "system", "Windows 屏幕键盘辅助工具。", "键盘", "辅助");
+        Add(@"registry\s*editor|regedit", "system", "Windows 注册表编辑器，查看和修改系统配置。", "注册表", "regedit");
+        Add(@"resource\s*monitor|perfmon", "system", "Windows 性能与资源监视工具。", "性能", "监视");
+        Add(@"speech\s*recognition", "system", "Windows 语音识别工具。", "语音", "识别");
+        Add(@"system\s*configuration|msconfig", "system", "Windows 系统配置工具，管理启动项和服务。", "启动", "配置");
+        Add(@"system\s*information|msinfo", "hardware", "Windows 系统信息查看工具。", "系统信息", "硬件");
+        Add(@"task\s*manager", "system", "Windows 任务管理器，查看进程、性能和启动项。", "进程", "任务", "性能");
+        Add(@"hyper-v|vmcreate", "system", "Windows 虚拟化工具，创建和管理虚拟机。", "虚拟机", "hyper-v");
+        Add(@"\bubuntu\b", "dev", "Ubuntu Linux 子系统，运行 Linux 开发环境。", "wsl", "linux", "ubuntu");
+        Add(@"dolby\s*atmos", "media", "杜比全景声音频增强应用。", "音效", "dolby", "音频");
+        Add(@"lenovo\s*hotkeys|smart\s*noise", "hardware", "联想电脑的快捷键、麦克风降噪等硬件功能。", "lenovo", "联想", "硬件");
+        Add(@"translucenttb", "system", "Windows 任务栏透明化美化工具。", "任务栏", "美化", "透明");
+        Add(@"windows\s*备份|windows\s*backup", "system", "Windows 系统备份与还原工具。", "备份", "还原");
+        Add(@"\bcortana\b|\bfamily\b|\bglance\b|混合现实", "system", "Windows 系统附带功能应用。", "windows", "系统");
+        Add(@"\bjournal\b|whiteboard", "office", "手写笔记与白板协作应用。", "笔记", "白板", "note");
+        Add(@"中国专利|专利认证|专利公告", "study", "专利查询与知识产权相关应用。", "专利", "知识产权", "查询");
+        Add(@"ecc_sign|ecc\s*sign", "security", "数字证书与签名相关工具。", "证书", "签名", "security");
+        Add(@"软件索引|soft\s*index|softindex", "system", "本机软件分类、搜索与快速启动工具。", "软件索引", "softindex", "应用库");
+    }
+
+    private static void Add(string pattern, string category, string description, params string[] aliases)
+    {
+        var regex = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        Entries.Add(new Entry(regex, category, description, aliases));
+    }
+
+    public static KnowledgeInfo? Match(AppEntry app, string productName = "", string fileDescription = "")
+    {
+        var haystack = string.Join("|",
+            app.Name,
+            app.ExePath,
+            app.LaunchTarget,
+            app.InstallPath,
+            app.Publisher,
+            app.ProductName,
+            app.FileDescription,
+            productName,
+            fileDescription);
+
+        foreach (var entry in Entries)
+        {
+            if (!entry.Regex.IsMatch(haystack))
+            {
+                continue;
+            }
+
+            var aliases = entry.Aliases.ToList();
+            if (ExtraAliases.TryGetValue(app.Name, out var extra))
+            {
+                aliases.AddRange(extra);
+            }
+
+            return new KnowledgeInfo
+            {
+                Category = entry.Category,
+                Description = entry.Description,
+                Aliases = aliases.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+            };
+        }
+
+        return null;
+    }
+
+    public static (string Category, string Description, string[] Aliases) Classify(AppEntry app)
+    {
+        var info = Match(app);
+        if (info is not null)
+        {
+            return (info.Category, info.Description, info.Aliases);
+        }
+
+        var haystack = string.Join(" ", app.Name, app.ExePath, app.InstallPath, app.Publisher).ToLowerInvariant();
+        if (app.IsGame || app.LaunchKind == "steam" ||
+            haystack.Contains("steamapps\\common") ||
+            haystack.Contains("epic games\\") ||
+            haystack.Contains("\\games\\"))
+        {
+            return ("game", "游戏或游戏平台，点击启动即可开始游戏。", new[] { "游戏", "game" });
+        }
+
+        var scores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        void Score(string category, params (string Word, int Weight)[] words)
+        {
+            foreach (var (word, weight) in words)
+            {
+                if (haystack.Contains(word, StringComparison.OrdinalIgnoreCase))
+                {
+                    scores[category] = scores.GetValueOrDefault(category) + weight;
+                }
+            }
+        }
+
+        Score("dev",
+            ("studio", 4), ("code", 3), ("developer", 4), ("debug", 3), ("git", 3),
+            ("python", 4), ("java", 3), ("docker", 4), ("wsl", 4), ("terminal", 2),
+            ("sdk", 3), ("ide", 3), ("compiler", 4), ("qt", 2), ("anaconda", 4),
+            ("nvm", 4), ("sql", 2), ("database", 2), ("unity", 3), ("unreal", 3),
+            ("vivado", 5), ("vitis", 5), ("xilinx", 5), ("node", 2));
+        Score("ai",
+            ("copilot", 5), ("chatgpt", 5), ("ollama", 5), ("lm studio", 5),
+            ("comfyui", 5), ("stable diffusion", 5), ("hugging", 4), ("agent", 2),
+            ("ai ", 2), ("大模型", 4), ("智能助手", 4));
+        Score("design",
+            ("photoshop", 6), ("illustrator", 6), ("gimp", 6), ("inkscape", 6),
+            ("blender", 6), ("figma", 6), ("krita", 6), ("autocad", 6),
+            ("3d", 3), ("video editor", 4), ("openshot", 5), ("davinci", 5),
+            ("premiere", 5), ("after effects", 5), ("clipchamp", 5), ("canva", 5),
+            ("设计", 4), ("绘图", 3), ("剪辑", 4), ("修图", 4));
+        Score("office",
+            ("office", 5), ("word", 3), ("excel", 4), ("powerpoint", 5),
+            ("pdf", 3), ("wps", 5), ("onenote", 4), ("typora", 4),
+            ("obsidian", 4), ("notion", 3), ("zotero", 4), ("acrobat", 4),
+            ("foxit", 4), ("mail", 2), ("calendar", 2), ("文档", 2), ("办公", 3));
+        Score("media",
+            ("music", 3), ("video", 2), ("player", 3), ("audio", 3),
+            ("record", 3), ("vlc", 4), ("potplayer", 4), ("foobar", 4),
+            ("spotify", 4), ("aimp", 4), ("obs", 3), ("录屏", 4),
+            ("音乐", 3), ("视频", 3), ("播放器", 4), ("媒体", 3));
+        Score("game",
+            ("game", 5), ("steam", 5), ("epic", 4), ("xbox", 5),
+            ("游戏", 5), ("launcher", 1));
+        Score("network",
+            ("browser", 4), ("chrome", 4), ("edge", 3), ("firefox", 4),
+            ("vpn", 5), ("proxy", 4), ("clash", 5), ("wireshark", 5),
+            ("putty", 4), ("ssh", 4), ("remote", 3), ("network", 3),
+            ("加速器", 4), ("远程", 3), ("浏览器", 4), ("网络", 3));
+        Score("chat",
+            ("wechat", 5), ("qq", 3), ("telegram", 5), ("discord", 5),
+            ("slack", 5), ("meeting", 4), ("zoom", 5), ("teams", 4),
+            ("feishu", 5), ("dingtalk", 5), ("微信", 5), ("会议", 4),
+            ("聊天", 4), ("通讯", 4));
+        Score("cloud",
+            ("drive", 3), ("cloud", 4), ("pan", 2), ("download", 4),
+            ("torrent", 4), ("网盘", 5), ("下载", 4), ("传输", 3));
+        Score("system",
+            ("tool", 1), ("utility", 1), ("clean", 3), ("disk", 2),
+            ("file", 1), ("explorer", 2), ("terminal", 2), ("shell", 2),
+            ("autohotkey", 4), ("wallpaper", 4), ("7-zip", 5), ("rar", 3),
+            ("zip", 3), ("everything", 5), ("settings", 2), ("系统", 2));
+        Score("security",
+            ("security", 4), ("password", 5), ("crypt", 5), ("antivirus", 5),
+            ("defender", 4), ("360", 3), ("火绒", 5), ("keystore", 5),
+            ("证书", 4), ("加密", 5), ("安全", 3));
+        Score("study",
+            ("learn", 3), ("study", 3), ("dictionary", 4), ("anki", 5),
+            ("zotero", 5), ("wolfram", 5), ("math", 3), ("教育", 4),
+            ("词典", 5), ("学习", 4));
+        Score("hardware",
+            ("driver", 4), ("hardware", 4), ("hwinfo", 5), ("crystaldisk", 5),
+            ("diskgenius", 5), ("partition", 4), ("backup", 4), ("intel", 2),
+            ("samsung", 2), ("lenovo", 2), ("cpu", 3), ("gpu", 3),
+            ("monitor", 2), ("硬件", 4), ("驱动", 4), ("分区", 4));
+
+        var best = scores.OrderByDescending(kv => kv.Value).FirstOrDefault();
+        if (best.Value >= 3)
+        {
+            return (best.Key, CategoryFallback(best.Key), Array.Empty<string>());
+        }
+
+        if (app.IsStore)
+        {
+            return ("system", "Windows 应用商店应用。", Array.Empty<string>());
+        }
+
+        return ("other", "本机安装的应用程序。", Array.Empty<string>());
+    }
+
+    public static string CategoryFallback(string category) => category switch
+    {
+        "dev" => "开发编程相关工具，用于编写、调试或管理项目。",
+        "ai" => "AI 工具，可用于对话、内容生成或智能辅助。",
+        "design" => "设计与创意工具，用于图像、视频或 3D 创作。",
+        "office" => "办公与文档工具，用于写作、表格、演示或 PDF。",
+        "media" => "影音媒体工具，用于播放、录制或管理音视频。",
+        "game" => "游戏或游戏平台，点击启动即可开始游戏。",
+        "network" => "网络相关工具，用于浏览、连接、代理或诊断。",
+        "chat" => "通讯与协作工具，用于聊天、会议或团队沟通。",
+        "cloud" => "网盘或下载工具，用于文件存储、同步与传输。",
+        "system" => "系统工具，用于文件、磁盘、桌面或系统维护。",
+        "security" => "安全与隐私工具，用于加密、密码或安全防护。",
+        "study" => "学习与科研工具，用于阅读、词典、笔记或文献。",
+        "hardware" => "硬件工具，用于检测、驱动、分区或性能监控。",
+        _ => "本机安装的应用程序。",
+    };
+
+    public static (string Pinyin, string Initials) ToPinyin(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return ("", "");
+        }
+
+        try
+        {
+            var full = PinyinHelper.GetPinyin(text, "").ToLowerInvariant();
+            var initials = new StringBuilder();
+            foreach (var rune in text.EnumerateRunes())
+            {
+                var s = rune.ToString();
+                if (s.Length == 1 && IsChinese(s[0]))
+                {
+                    var py = PinyinHelper.GetPinyin(s[0]);
+                    if (!string.IsNullOrEmpty(py))
+                    {
+                        initials.Append(char.ToLowerInvariant(py[0]));
+                    }
+                }
+                else if (char.IsLetterOrDigit(s[0]))
+                {
+                    initials.Append(char.ToLowerInvariant(s[0]));
+                }
+            }
+            return (full, initials.ToString());
+        }
+        catch
+        {
+            return ("", "");
+        }
+    }
+
+    private static bool IsChinese(char c) => c >= 0x4E00 && c <= 0x9FFF;
+
+    public static string NormalizeForSearch(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return "";
+        }
+
+        var sb = new StringBuilder(text.Length);
+        foreach (var c in text.Normalize(NormalizationForm.FormKC).ToLowerInvariant())
+        {
+            if (char.IsLetterOrDigit(c) || IsChinese(c))
+            {
+                sb.Append(c);
+            }
+        }
+        return sb.ToString();
+    }
+}

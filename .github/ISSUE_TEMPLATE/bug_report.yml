@@ -1,0 +1,40 @@
+name: Bug report
+description: 报告软件索引的异常、扫描遗漏或启动问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请尽量提供可复现的信息。
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本
+      placeholder: 例如 Windows 11 23H2 x64
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 软件索引版本
+      placeholder: 例如 1.0.0 安装版 / 便携版
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 你做了什么，期望发生什么，实际发生了什么？
+    validations:
+      required: true
+  - type: textarea
+    id: apps
+    attributes:
+      label: 相关软件
+      description: 如果是扫描遗漏或图标问题，请填写软件名称、安装方式或安装路径。
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图或日志
+      description: 可以拖入截图；日志位于数据目录中的 crash.log（如果存在）。

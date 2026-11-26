@@ -1,0 +1,12 @@
+<Application x:Class="SoftIndex.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <SolidColorBrush x:Key="AppBackground" Color="#0B0D12" />
+        <SolidColorBrush x:Key="PanelBackground" Color="#11141B" />
+        <SolidColorBrush x:Key="TextPrimary" Color="#F4F6FB" />
+        <SolidColorBrush x:Key="TextMuted" Color="#8B94A7" />
+        <SolidColorBrush x:Key="Accent" Color="#7C6CFF" />
+    </Application.Resources>
+</Application>
