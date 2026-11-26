@@ -24,7 +24,21 @@ jobs:
           dotnet-version: 9.0.x
 
       - name: Install Inno Setup
-        run: choco install innosetup --version=6.7.3 -y --no-progress
+        shell: pwsh
+        run: |
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_3/innosetup-6.7.3.exe"
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-6.7.3.exe"
+          Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $installer
+          $expected = "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732"
+          $actual = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $expected) { throw "Inno Setup SHA256 mismatch" }
+          $dir = Join-Path $env:RUNNER_TEMP "InnoSetup"
+          $process = Start-Process -FilePath $installer -ArgumentList @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-",
+            "/CURRENTUSER", "/DIR=$dir"
+          ) -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup install failed: $($process.ExitCode)" }
+          "ISCC_PATH=$dir\ISCC.exe" >> $env:GITHUB_ENV
 
       - name: Determine version
         shell: pwsh
