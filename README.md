@@ -1,8 +1,8 @@
-# 软件索引 · SoftIndex
+# 软件索引 · SoftwareIndex
 
 把 Windows 上安装的软件整理成一张清晰的可视化地图：自动分类、显示中文功能说明和图标，并支持搜索、启动和打开安装目录。
 
-[下载最新版](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [版本记录](CHANGELOG.md)
+[下载网页](https://softwareindex.wfz521.com/) · [GitHub 发布页](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [版本记录](CHANGELOG.md)
 
 如果你喜欢软件索引，欢迎给这个项目点一颗星。
 

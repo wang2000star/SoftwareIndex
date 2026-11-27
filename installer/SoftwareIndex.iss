@@ -5,7 +5,7 @@
 #ifndef MyAppFileVersion
   #error MyAppFileVersion must be provided by build.ps1
 #endif
-#define MyAppPublisher "SoftIndex"
+#define MyAppPublisher "SoftwareIndex"
 #define MyAppExeName "软件索引.exe"
 #define MyAppId "{{6ACEBB3F-0FD4-4B59-A3C2-1D1BA881C39F}"
 #ifndef PayloadDir

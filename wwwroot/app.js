@@ -437,7 +437,7 @@
       state.categories.filter((c) => state.apps.some((app) => app.category === c.id)).length
     );
     $("#statFavorites").textContent = String(state.apps.filter(isFavorite).length);
-    $("#versionLabel").textContent = "SoftIndex v" + state.appVersion;
+    $("#versionLabel").textContent = "SoftwareIndex v" + state.appVersion;
     $("#scanTimeLabel").textContent = state.scanning
       ? "正在扫描 " + Math.round(progress.percent) + "%"
       : relativeTime(state.cachedAt);

@@ -11,7 +11,7 @@
     <RootNamespace>SoftIndex</RootNamespace>
     <Product>软件索引</Product>
     <Description>本机软件分类、搜索与快速启动工具</Description>
-    <Company>SoftIndex</Company>
+    <Company>SoftwareIndex</Company>
     <Version>1.0.1</Version>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <ApplicationManifest>app.manifest</ApplicationManifest>
