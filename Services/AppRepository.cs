@@ -38,6 +38,7 @@ public sealed class AppRepository
                 // Version 1.0.0 wrote category overrides into the cache as well as settings.
                 AppEnricher.Enrich(app);
             }
+            AppEnricher.EnsureEnglishDescription(app);
             ApplyCategoryOverride(app);
         }
     }
@@ -46,7 +47,9 @@ public sealed class AppRepository
     public AppSettings Settings { get; private set; }
     public DateTime? CachedAt { get; private set; }
     public bool IsScanning { get; private set; }
-    public string? LastError { get; private set; }
+    private LocalizedText? ScanError { get; set; }
+    public string? LastError => ScanError?.Chinese;
+    public string Language => AppLanguage.Resolve(Settings.Language);
     public string DataPath => _store.RootDirectory;
     public string IconsDirectory => _store.IconsDirectory;
     public string WebViewDataDirectory => _store.WebViewDataDirectory;
@@ -65,28 +68,30 @@ public sealed class AppRepository
         }
 
         IsScanning = true;
-        LastError = null;
+        ScanError = null;
 
         try
         {
-            progress?.Report(new ScanProgress("registry", "正在读取已安装软件…", 5));
+            progress?.Report(new ScanProgress("registry", new("正在读取已安装软件…", "Reading installed apps…"), 5));
             var registry = await Task.Run(() => _scanRegistry(cancellationToken), cancellationToken);
 
-            progress?.Report(new ScanProgress("startmenu", "正在整理开始菜单与商店应用…", 26));
+            progress?.Report(new ScanProgress("startmenu", new("正在整理开始菜单与商店应用…", "Reading Start menu and Microsoft Store apps…"), 26));
             var inventory = await _scanInventory(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
-            var missing = new List<string>();
-            if (registry is null) missing.Add("注册表");
-            if (inventory.Shortcuts is null) missing.Add("开始菜单");
-            if (inventory.StartApps is null) missing.Add("商店应用");
+            var missing = new List<LocalizedText>();
+            if (registry is null) missing.Add(new("注册表", "registry"));
+            if (inventory.Shortcuts is null) missing.Add(new("开始菜单", "Start menu"));
+            if (inventory.StartApps is null) missing.Add(new("商店应用", "Microsoft Store apps"));
 
             if (missing.Count > 0)
             {
-                LastError = $"本次扫描未完成（{string.Join("、", missing)}）。";
+                ScanError = new($"本次扫描未完成（{string.Join("、", missing.Select(item => item.Chinese))}）。",
+                    $"Scan incomplete ({string.Join(", ", missing.Select(item => item.English))}).");
                 if (_sources is not null || Apps.Count > 0)
                 {
-                    LastError += "已保留可用的上次结果。";
+                    ScanError = new(ScanError.Chinese + "已保留可用的上次结果。",
+                        ScanError.English + " Available results from the previous scan were kept.");
                 }
                 // Older releases saved only the merged index. Keep it until a complete scan can replace it.
                 if (missing.Count == 3 || (_sources is null && Apps.Count > 0))
@@ -102,10 +107,10 @@ public sealed class AppRepository
                 StartApps = inventory.StartApps ?? _sources?.StartApps,
             };
 
-            progress?.Report(new ScanProgress("merge", "正在合并重复项目并分类…", 48));
+            progress?.Report(new ScanProgress("merge", new("正在合并重复项目并分类…", "Merging and categorizing apps…"), 48));
             var merged = await Task.Run(() => AppMerger.Merge(sources), cancellationToken);
 
-            progress?.Report(new ScanProgress("icons", "正在提取应用图标…", 58));
+            progress?.Report(new ScanProgress("icons", new("正在提取应用图标…", "Extracting app icons…"), 58));
             await Task.Run(() =>
                 IconService.EnsureIcons(merged, _store.IconsDirectory, progress, cancellationToken),
                 cancellationToken);
@@ -114,8 +119,9 @@ public sealed class AppRepository
             var scannedAt = missing.Count == 0 ? DateTime.Now : CachedAt;
             if (!_store.SaveCache(new CacheDocument { ScannedAt = scannedAt, Apps = merged, Sources = sources }))
             {
-                LastError = LastError is null ? "扫描结果未能保存，下次启动将重新扫描。" :
-                    LastError + " 本次结果未能保存。";
+                ScanError = ScanError is null
+                    ? new("扫描结果未能保存，下次启动将重新扫描。", "Scan results could not be saved. The app will scan again on startup.")
+                    : new(ScanError.Chinese + " 本次结果未能保存。", ScanError.English + " New results could not be saved.");
             }
 
             // Apply the latest overrides after awaiting icon extraction. The saved index keeps automatic categories.
@@ -134,7 +140,7 @@ public sealed class AppRepository
         }
         catch (Exception ex)
         {
-            LastError = ToFriendlyError(ex);
+            ScanError = ToFriendlyError(ex);
         }
         finally
         {
@@ -152,13 +158,13 @@ public sealed class AppRepository
         var app = Find(id);
         if (app is null)
         {
-            return new LaunchResult(false, "没有找到这个应用，请重新扫描。");
+            return new LaunchResult(false, new("没有找到这个应用，请重新扫描。", "This app could not be found. Scan again and retry."));
         }
 
         var result = LaunchService.Launch(app);
         if (result.Ok && !RecordRecent(app.Id))
         {
-            return result with { Warning = "应用已启动，但未能保存最近使用记录。" };
+            return result with { Warning = new("应用已启动，但未能保存最近使用记录。", "The app opened, but its recent activity could not be saved.") };
         }
         return result;
     }
@@ -167,7 +173,7 @@ public sealed class AppRepository
     {
         var app = Find(id);
         return app is null
-            ? new LaunchResult(false, "没有找到这个应用，请重新扫描。")
+            ? new LaunchResult(false, new("没有找到这个应用，请重新扫描。", "This app could not be found. Scan again and retry."))
             : LaunchService.OpenFolder(app);
     }
 
@@ -235,12 +241,23 @@ public sealed class AppRepository
         return app;
     }
 
+    public bool SetLanguage(string language)
+    {
+        if (!AppLanguage.IsPreference(language)) return false;
+        if (language == Settings.Language) return true;
+
+        var next = CopySettings();
+        next.Language = language;
+        return TrySaveSettings(next);
+    }
+
     private AppSettings CopySettings() => new()
     {
         Favorites = new Dictionary<string, bool>(Settings.Favorites, StringComparer.OrdinalIgnoreCase),
         CategoryOverrides = new Dictionary<string, string>(Settings.CategoryOverrides, StringComparer.OrdinalIgnoreCase),
         Recent = new List<RecentApp>(Settings.Recent),
         Sort = Settings.Sort,
+        Language = Settings.Language,
     };
 
     private bool TrySaveSettings(AppSettings settings)
@@ -263,8 +280,9 @@ public sealed class AppRepository
             settings = Settings,
             scanning = IsScanning,
             cachedAt = CachedAt,
-            error = LastError,
-            settingsWarning = _store.SettingsLoadWarning,
+            language = Language,
+            error = ScanError?.For(Language),
+            settingsWarning = _store.SettingsWarning?.For(Language),
             appVersion = AppVersion,
             dataPath = DataPath,
             portable = IsPortable,
@@ -282,16 +300,16 @@ public sealed class AppRepository
         }
     }
 
-    private static string ToFriendlyError(Exception ex)
+    private static LocalizedText ToFriendlyError(Exception ex)
     {
         if (ex is UnauthorizedAccessException)
         {
-            return "部分目录没有读取权限，索引可能不完整。";
+            return new("部分目录没有读取权限，索引可能不完整。", "Some folders could not be read. The index may be incomplete.");
         }
         if (ex is IOException)
         {
-            return "读取软件信息时遇到问题，请稍后重试。";
+            return new("读取软件信息时遇到问题，请稍后重试。", "There was a problem reading app information. Try again later.");
         }
-        return "扫描时遇到问题：" + ex.Message;
+        return new("扫描时遇到问题：" + ex.Message, "Scan error: " + ex.Message);
     }
 }

@@ -74,7 +74,7 @@ public static class IconService
                     if (i % 4 == 0 || i == apps.Count - 1)
                     {
                         var percent = 58 + (int)(36.0 * (i + 1) / total);
-                        progress?.Report(new ScanProgress("icons", $"正在提取应用图标… {i + 1}/{apps.Count}", percent));
+                        progress?.Report(new ScanProgress("icons", new($"正在提取应用图标… {i + 1}/{apps.Count}", $"Extracting app icons… {i + 1}/{apps.Count}"), percent));
                     }
                 }
             }
@@ -99,7 +99,7 @@ public static class IconService
 
         if (failure is not null)
         {
-            progress?.Report(new ScanProgress("icons", "部分图标未能读取，已使用占位图标。", 94));
+            progress?.Report(new ScanProgress("icons", new("部分图标未能读取，已使用占位图标。", "Some icons could not be read and were replaced with placeholders."), 94));
         }
     }
 

@@ -571,6 +571,14 @@ svg {
   background: rgba(255, 255, 255, 0.025);
 }
 
+.sort-control:focus-within {
+  border-color: var(--accent);
+}
+
+.language-control {
+  white-space: nowrap;
+}
+
 .sort-control select {
   appearance: none;
   border: 0;

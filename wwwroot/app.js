@@ -35,23 +35,6 @@
     restore: '<rect x="7" y="4" width="12" height="12" rx="1"/><path d="M4 8v11h11"/>',
   };
 
-  const CATEGORY_FALLBACK = [
-    { id: "dev", name: "开发编程", description: "写代码、调试程序、版本控制与开发环境" },
-    { id: "ai", name: "AI 工具", description: "AI 对话、内容生成、编程助手与本地模型" },
-    { id: "design", name: "设计创作", description: "图像、视频、3D、排版与创意制作" },
-    { id: "office", name: "办公文档", description: "文档、表格、幻灯片、PDF 与知识管理" },
-    { id: "media", name: "影音媒体", description: "音乐、视频播放、录制与媒体管理" },
-    { id: "game", name: "游戏娱乐", description: "游戏平台、游戏本体与娱乐应用" },
-    { id: "network", name: "网络工具", description: "浏览器、代理、远程连接与网络诊断" },
-    { id: "chat", name: "通讯社交", description: "即时通讯、视频会议与团队协作" },
-    { id: "cloud", name: "下载网盘", description: "网盘、下载器与文件传输" },
-    { id: "system", name: "系统工具", description: "文件、磁盘、桌面、自动化与系统维护" },
-    { id: "security", name: "安全防护", description: "加密、密码、杀毒、证书与隐私" },
-    { id: "study", name: "学习教育", description: "阅读、词典、笔记、科研与学习" },
-    { id: "hardware", name: "硬件工具", description: "硬件检测、驱动、外设与性能监控" },
-    { id: "other", name: "其他", description: "尚未归入以上分类的应用" },
-  ];
-
   const CATEGORY_STYLE = {
     dev: { icon: "code", color: "#7c6cff" },
     ai: { icon: "sparkles", color: "#f472b6" },
@@ -69,10 +52,15 @@
     other: { icon: "box", color: "#64748b" },
   };
 
+  let language = navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en-US";
+  let maximized = false;
+  const t = (text, ...values) => localize(language, text, values);
+  const appCount = (count) => t("{0} 个应用", count);
+
   const state = {
     apps: [],
     settings: { favorites: {}, categoryOverrides: {}, recent: [], sort: "name" },
-    categories: CATEGORY_FALLBACK,
+    categories: [],
     scanning: false,
     cachedAt: null,
     error: null,
@@ -90,7 +78,7 @@
   };
 
   let currentList = [];
-  let progress = { percent: 0, message: "正在准备…" };
+  let progress = { percent: 0, message: null };
   let hasState = false;
   let firstScanFinished = false;
   let lastErrorShown = "";
@@ -107,6 +95,7 @@
   const searchInput = $("#searchInput");
   const searchClear = $("#searchClear");
   const sortSelect = $("#sortSelect");
+  const languageSelect = $("#languageSelect");
   const detailDrawer = $("#detailDrawer");
   const detailContent = $("#detailContent");
   const drawerBackdrop = $("#drawerBackdrop");
@@ -150,8 +139,8 @@
 
   function categoryMeta(id) {
     const found = state.categories.find((item) => item.id === id) ||
-      CATEGORY_FALLBACK.find((item) => item.id === id) ||
-      CATEGORY_FALLBACK[CATEGORY_FALLBACK.length - 1];
+      state.categories.find((item) => item.id === "other") ||
+      { id: "other", name: "", description: "" };
     const style = CATEGORY_STYLE[found.id] || CATEGORY_STYLE.other;
     return { ...found, ...style };
   }
@@ -188,7 +177,6 @@
     app.folderPath = app.folderPath || "";
     app.installPath = app.installPath || "";
     app.exePath = app.exePath || "";
-    app.description = app.description || "本机安装的应用程序。";
     app.category = app.category || "other";
     app.categoryName = categoryName(app.category);
     app._name = normalize(app.name);
@@ -201,6 +189,7 @@
         app.aliases.join(" "),
         app.publisher,
         app.description,
+        app.englishDescription,
         app.categoryName,
         app.pinyin,
         app.initials,
@@ -212,16 +201,24 @@
     return app;
   }
 
+  function appDescription(app) {
+    const text = language === "en-US" ? app.englishDescription : app.description;
+    return text || t("本机安装的应用程序。");
+  }
+
   function applyState(next) {
     hasState = true;
-    state.apps = Array.isArray(next.apps) ? next.apps.map(normalizeApp) : [];
     state.settings = next.settings || state.settings;
     state.settings.favorites = state.settings.favorites || {};
     state.settings.categoryOverrides = state.settings.categoryOverrides || {};
     state.settings.recent = Array.isArray(state.settings.recent) ? state.settings.recent : [];
-    state.categories = Array.isArray(next.categories) && next.categories.length
-      ? next.categories
-      : CATEGORY_FALLBACK;
+    language = next.language === "en-US" ? "en-US" : "zh-CN";
+    state.categories = (next.categories || []).map((category) => language === "en-US"
+      ? { ...category, name: category.englishName, description: category.englishDescription }
+      : category);
+    state.apps = Array.isArray(next.apps) ? next.apps.map(normalizeApp) : [];
+    languageSelect.value = state.settings.language || "system";
+    renderLanguage();
     state.scanning = Boolean(next.scanning);
     state.cachedAt = next.cachedAt || null;
     state.error = next.error || null;
@@ -231,7 +228,7 @@
 
     if (!state.scanning && state.apps.length > 0) {
       firstScanFinished = true;
-      if (progress.percent < 100) progress = { percent: 100, message: "整理完成" };
+      if (progress.percent < 100) progress = { percent: 100, message: null };
     } else if (!state.scanning && state.error) {
       firstScanFinished = true;
     }
@@ -257,6 +254,27 @@
       toast(settingsWarning, "error");
     }
     lastSettingsWarning = settingsWarning;
+  }
+
+  function renderLanguage() {
+    document.documentElement.lang = language;
+    document.title = t("软件索引");
+    $("#brandSub").textContent = language === "en-US" ? "软件索引" : "SoftwareIndex";
+    document.querySelectorAll("[data-i18n]").forEach(node => { node.textContent = t(node.dataset.i18n); });
+    for (const attribute of ["title", "aria-label", "placeholder"]) {
+      const key = "data-i18n-" + attribute;
+      document.querySelectorAll("[" + key + "]").forEach(node => {
+        node.setAttribute(attribute, t(node.getAttribute(key)));
+      });
+    }
+    renderMaximizeButton();
+  }
+
+  function renderMaximizeButton() {
+    const button = $("#maximizeBtn");
+    button.innerHTML = icon(maximized ? "restore" : "maximize");
+    button.title = t(maximized ? "还原" : "最大化");
+    button.setAttribute("aria-label", button.title);
   }
 
   function renderAll() {
@@ -353,7 +371,7 @@
   function sortApps(list, query) {
     const ranks = recentRank();
     const categoryOrder = new Map(state.categories.map((c, index) => [c.id, index]));
-    const collator = new Intl.Collator("zh-CN", { sensitivity: "base", numeric: true });
+    const collator = new Intl.Collator(language, { sensitivity: "base", numeric: true });
 
     if (query) {
       return list
@@ -397,36 +415,36 @@
     searchClear.hidden = !ui.query;
     sortSelect.value = ui.sort;
     $("#footerCount").textContent =
-      "显示 " + currentList.length + " / " + state.apps.length + " 个";
+      t("显示 {0} / {1} 个", currentList.length, state.apps.length);
   }
 
   function renderHeader() {
     const query = ui.query.trim();
-    let eyebrow = "应用库";
-    let title = "全部软件";
+    let eyebrow = t("应用库");
+    let title = t("全部软件");
     let subtitle = "";
 
     if (query) {
-      eyebrow = "搜索";
-      title = "搜索结果";
-      subtitle = "找到 " + currentList.length + " 个与「" + query + "」相关的应用";
+      eyebrow = t("搜索");
+      title = t("搜索结果");
+      subtitle = t("找到 {0} 个与「{1}」相关的应用", currentList.length, query);
     } else if (ui.view === "favorites") {
-      eyebrow = "我的收藏";
-      title = "收藏的应用";
-      subtitle = "常用软件放在这里，启动更快";
+      eyebrow = t("我的收藏");
+      title = t("收藏的应用");
+      subtitle = t("常用软件放在这里，启动更快");
     } else if (ui.view === "recent") {
-      eyebrow = "使用记录";
-      title = "最近使用";
-      subtitle = "最近从软件索引启动过的应用";
+      eyebrow = t("使用记录");
+      title = t("最近使用");
+      subtitle = t("最近从软件索引启动过的应用");
     } else if (ui.view === "category") {
       const meta = categoryMeta(ui.category);
-      eyebrow = "分类";
+      eyebrow = t("分类");
       title = meta.name;
-      subtitle = meta.description + " · " + currentList.length + " 个应用";
+      subtitle = meta.description + " · " + appCount(currentList.length);
     } else {
       subtitle = state.apps.length
-        ? state.apps.length + " 个应用，按用途整理 · 双击卡片或点击「打开」启动"
-        : "等待扫描本机应用…";
+        ? t("{0} 个应用，按用途整理 · 双击卡片或点击「打开」启动", state.apps.length)
+        : t("等待扫描本机应用…");
     }
 
     $("#eyebrow").textContent = eyebrow;
@@ -439,7 +457,7 @@
     $("#statFavorites").textContent = String(state.apps.filter(isFavorite).length);
     $("#versionLabel").textContent = "SoftwareIndex v" + state.appVersion;
     $("#scanTimeLabel").textContent = state.scanning
-      ? "正在扫描 " + Math.round(progress.percent) + "%"
+      ? t("正在扫描 {0}%", Math.round(progress.percent))
       : relativeTime(state.cachedAt);
   }
 
@@ -473,25 +491,25 @@
       return (
         '<article class="app-card" data-id="' + escapeHtml(app.id) + '" tabindex="0"' +
         ' style="--i:' + Math.min(index, 24) + ";--cat-color:" + meta.color + '"' +
-        ' aria-label="' + escapeHtml(app.name) + "，" + escapeHtml(app.description) + '">' +
+        ' aria-label="' + escapeHtml(app.name) + (language === "en-US" ? ", " : "，") + escapeHtml(appDescription(app)) + '">' +
         '<button class="fav-btn' + (fav ? " is-active" : "") + '" data-act="favorite" title="' +
-        (fav ? "取消收藏" : "收藏") + '" aria-label="' + (fav ? "取消收藏" : "收藏") + '">' +
+        escapeHtml(t(fav ? "取消收藏" : "收藏")) + '" aria-label="' + escapeHtml(t(fav ? "取消收藏" : "收藏")) + '">' +
         icon("star") + "</button>" +
         '<div class="app-main" data-act="detail">' +
         '<div class="app-icon-wrap">' + img +
         '<span class="icon-letter" style="' + letterStyle + '">' + letter + "</span>" +
         "</div>" +
         '<div class="app-copy"><h3 class="app-name" title="' + escapeHtml(app.name) + '">' +
-        escapeHtml(app.name) + '</h3><p class="app-desc" title="' + escapeHtml(app.description) + '">' +
-        escapeHtml(app.description) + "</p></div>" +
+        escapeHtml(app.name) + '</h3><p class="app-desc" title="' + escapeHtml(appDescription(app)) + '">' +
+        escapeHtml(appDescription(app)) + "</p></div>" +
         "</div>" +
         '<div class="app-bottom">' +
         '<span class="app-cat"><i></i>' + escapeHtml(meta.name) + "</span>" +
         '<div class="card-actions">' +
-        '<button class="mini-btn" data-act="launch" title="启动 ' + escapeHtml(app.name) + '">' +
-        icon("play") + "打开</button>" +
+        '<button class="mini-btn" data-act="launch" title="' + escapeHtml(t("启动 {0}", app.name)) + '">' +
+        icon("play") + escapeHtml(t("打开")) + "</button>" +
         (canFolder
-          ? '<button class="mini-btn icon-only" data-act="folder" title="打开所在目录" aria-label="打开所在目录">' +
+          ? '<button class="mini-btn icon-only" data-act="folder" title="' + escapeHtml(t("打开所在目录")) + '" aria-label="' + escapeHtml(t("打开所在目录")) + '">' +
             icon("folder") + "</button>"
           : "") +
         "</div></div></article>"
@@ -501,39 +519,39 @@
 
   function configureEmptyState() {
     const query = ui.query.trim();
-    let title = "没有找到应用";
-    let text = "换一个关键词试试，或者重新扫描本机软件。";
-    let action = "清空筛选";
+    let title = t("没有找到应用");
+    let text = t("换一个关键词试试，或者重新扫描本机软件。");
+    let action = t("清空筛选");
 
     if (query) {
-      title = "没有找到相关软件";
-      text = "没有找到与「" + query + "」匹配的软件。可以试试软件名、拼音首字母或功能关键词。";
-      action = "清空搜索";
+      title = t("没有找到相关软件");
+      text = t("没有找到与「{0}」匹配的软件。可以试试软件名、拼音首字母或功能关键词。", query);
+      action = t("清空搜索");
       emptyActionMode = "clear";
     } else if (ui.view === "favorites") {
-      title = "还没有收藏";
-      text = "把常用软件收藏起来。点击卡片右上角的星标即可添加。";
-      action = "浏览全部应用";
+      title = t("还没有收藏");
+      text = t("把常用软件收藏起来。点击卡片右上角的星标即可添加。");
+      action = t("浏览全部应用");
       emptyActionMode = "all";
     } else if (ui.view === "recent") {
-      title = "还没有使用记录";
-      text = "从软件索引启动过的应用会自动出现在这里。";
-      action = "浏览全部应用";
+      title = t("还没有使用记录");
+      text = t("从软件索引启动过的应用会自动出现在这里。");
+      action = t("浏览全部应用");
       emptyActionMode = "all";
     } else if (ui.view === "category") {
-      title = "这个分类还没有应用";
-      text = "自动分类可能把它放到了其他分类，可以搜索软件名称，或在详情里修改分类。";
-      action = "查看全部应用";
+      title = t("这个分类还没有应用");
+      text = t("自动分类可能把它放到了其他分类，可以搜索软件名称，或在详情里修改分类。");
+      action = t("查看全部应用");
       emptyActionMode = "all";
     } else if (state.error) {
-      title = "扫描没有完成";
+      title = t("扫描没有完成");
       text = state.error;
-      action = "重新扫描";
+      action = t("重新扫描");
       emptyActionMode = "rescan";
     } else if (!state.scanning && hasState) {
-      title = "没有发现可启动的软件";
-      text = "可能是扫描范围里没有独立应用。点击重新扫描再试一次。";
-      action = "重新扫描";
+      title = t("没有发现可启动的软件");
+      text = t("可能是扫描范围里没有独立应用。点击重新扫描再试一次。");
+      action = t("重新扫描");
       emptyActionMode = "rescan";
     }
 
@@ -560,20 +578,20 @@
     const letterStyle = iconFile ? "" : "display:grid";
     const subline = [app.publisher, app.version ? "v" + app.version : ""]
       .filter(Boolean)
-      .join(" · ") || (app.isStore ? "Microsoft Store 应用" : "本机应用");
+      .join(" · ") || (app.isStore ? t("Microsoft Store 应用") : t("本机应用"));
 
     const rows = [];
-    if (app.publisher) rows.push(["发布者", app.publisher, false]);
-    if (app.version) rows.push(["版本", app.version, false]);
-    if (app.folderPath) rows.push(["安装目录", app.folderPath, true]);
-    if (app.exePath) rows.push(["程序文件", app.exePath, true]);
-    if (app.installedAt) rows.push(["安装日期", app.installedAt, false]);
-    if (app.isStore) rows.push(["来源", "Microsoft Store / 系统应用", false]);
-    if (!rows.length) rows.push(["路径", "该应用没有公开安装路径", false]);
+    if (app.publisher) rows.push([t("发布者"), app.publisher, false]);
+    if (app.version) rows.push([t("版本"), app.version, false]);
+    if (app.folderPath) rows.push([t("安装目录"), app.folderPath, true]);
+    if (app.exePath) rows.push([t("程序文件"), app.exePath, true]);
+    if (app.installedAt) rows.push([t("安装日期"), app.installedAt, false]);
+    if (app.isStore) rows.push([t("来源"), t("Microsoft Store / 系统应用"), false]);
+    if (!rows.length) rows.push([t("路径"), t("该应用没有公开安装路径"), false]);
 
     const canFolder = Boolean(app.folderPath || app.exePath || app.installPath);
     const categoryOverride = state.settings.categoryOverrides[app.id];
-    const options = ['<option value="auto"' + (categoryOverride ? '' : ' selected') + '>自动判断</option>']
+    const options = ['<option value="auto"' + (categoryOverride ? '' : ' selected') + '>' + escapeHtml(t("自动判断")) + '</option>']
       .concat(state.categories.map((category) =>
         '<option value="' + escapeHtml(category.id) + '"' +
         (category.id === categoryOverride ? " selected" : "") + ">" +
@@ -585,11 +603,11 @@
     detailContent.innerHTML =
       '<div class="detail-inner">' +
       '<div class="detail-top">' +
-      '<span class="detail-top-label">应用详情</span>' +
+      '<span class="detail-top-label">' + escapeHtml(t("应用详情")) + '</span>' +
       '<div class="detail-top-actions">' +
       '<button class="detail-close' + (fav ? " is-fav" : "") + '" data-act="favorite" title="' +
-      (fav ? "取消收藏" : "收藏") + '">' + icon("star") + "</button>" +
-      '<button class="detail-close" data-act="close" title="关闭">' + icon("close") + "</button>" +
+      escapeHtml(t(fav ? "取消收藏" : "收藏")) + '">' + icon("star") + "</button>" +
+      '<button class="detail-close" data-act="close" title="' + escapeHtml(t("关闭")) + '">' + icon("close") + "</button>" +
       "</div></div>" +
       '<div class="detail-hero" style="--cat-color:' + meta.color + '">' +
       '<div class="detail-icon">' + img +
@@ -600,34 +618,34 @@
       "<h2>" + escapeHtml(app.name) + "</h2>" +
       '<div class="detail-subline">' + escapeHtml(subline) + "</div>" +
       "</div></div>" +
-      '<p class="detail-description">' + escapeHtml(app.description) + "</p>" +
+      '<p class="detail-description">' + escapeHtml(appDescription(app)) + "</p>" +
       '<div class="detail-actions">' +
-      '<button class="primary-btn" data-act="launch">' + icon("play") + "启动应用</button>" +
+      '<button class="primary-btn" data-act="launch">' + icon("play") + escapeHtml(t("启动应用")) + "</button>" +
       (canFolder
-        ? '<button class="ghost-btn" data-act="folder">' + icon("folder") + "打开目录</button>"
+        ? '<button class="ghost-btn" data-act="folder">' + icon("folder") + escapeHtml(t("打开目录")) + "</button>"
         : "") +
       "</div>" +
       '<div class="detail-section">' +
-      '<div class="detail-section-title">分类</div>' +
+      '<div class="detail-section-title">' + escapeHtml(t("分类")) + '</div>' +
       '<div class="category-select-wrap">' +
       '<select class="category-select" id="detailCategory">' + options + "</select>" +
       '<span data-icon="chevron"></span></div>' +
       "</div>" +
       '<div class="detail-section">' +
-      '<div class="detail-section-title"><span>应用信息</span>' +
+      '<div class="detail-section-title"><span>' + escapeHtml(t("应用信息")) + '</span>' +
       (app.folderPath || app.exePath
-        ? '<button data-act="copy">复制路径</button>'
+        ? '<button data-act="copy">' + escapeHtml(t("复制路径")) + '</button>'
         : "") +
       "</div>" +
       '<div class="info-list">' +
       rows.map(([label, value, copyable]) =>
         '<div class="info-row' + (copyable ? " path-row" : "") + '"' +
-        (copyable ? ' data-copy="' + escapeHtml(value) + '" title="点击复制"' : "") + ">" +
+        (copyable ? ' data-copy="' + escapeHtml(value) + '" title="' + escapeHtml(t("点击复制")) + '"' : "") + ">" +
         '<span class="info-label">' + escapeHtml(label) + "</span>" +
         '<span class="info-value">' + escapeHtml(value) + "</span></div>"
       ).join("") +
       "</div></div>" +
-      '<div class="detail-footer">' + icon("lock") + "信息来自本机扫描，不会上传" + "</div>" +
+      '<div class="detail-footer">' + icon("lock") + escapeHtml(t("信息来自本机扫描，不会上传")) + "</div>" +
       "</div>";
 
     mountIcons(detailContent);
@@ -667,44 +685,46 @@
     $("#rescanBtn").disabled = scanning;
     const titlebarStatus = $("#titlebarStatus");
     titlebarStatus.textContent = scanning
-      ? "扫描中 " + Math.round(percent) + "%"
-      : state.error ? "扫描有提示" : apps
-        ? "已索引 " + apps + " 个应用"
-        : "本机应用库";
+      ? t("扫描中 {0}%", Math.round(percent))
+      : state.error ? t("扫描有提示") : apps
+        ? t("已索引 {0} 个应用", apps)
+        : t("本机应用库");
     titlebarStatus.title = state.error || "";
 
     scanStrip.hidden = !(scanning && apps > 0);
-    $("#scanMessage").textContent = progress.message || "正在扫描…";
+    const scanMessage = progress.message?.[language === "en-US" ? "english" : "chinese"];
+    $("#scanMessage").textContent = scanMessage || t("正在扫描…");
     $("#scanFill").style.width = percent + "%";
     $("#scanPercent").textContent = Math.round(percent) + "%";
 
     initialScan.hidden = !(scanning && apps === 0);
-    $("#initialMessage").textContent = progress.message || "读取开始菜单和安装记录…";
+    $("#initialMessage").textContent = scanMessage || t("读取开始菜单和安装记录…");
     $("#initialFill").style.width = percent + "%";
     $("#initialPercent").textContent = Math.round(percent) + "%";
 
     $("#scanTimeLabel").textContent = scanning
-      ? "正在扫描 " + Math.round(percent) + "%"
+      ? t("正在扫描 {0}%", Math.round(percent))
       : relativeTime(state.cachedAt);
   }
 
   function relativeTime(value) {
-    if (!value) return "等待扫描";
+    if (!value) return t("等待扫描");
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "已更新";
+    if (Number.isNaN(date.getTime())) return t("已更新");
     const diff = Math.max(0, (Date.now() - date.getTime()) / 1000);
-    if (diff < 15) return "刚刚更新";
-    if (diff < 60) return Math.floor(diff) + " 秒前更新";
-    if (diff < 3600) return Math.floor(diff / 60) + " 分钟前更新";
-    if (diff < 86400) return Math.floor(diff / 3600) + " 小时前更新";
-    return date.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }) + " 更新";
+    if (diff < 15) return t("刚刚更新");
+    const relative = new Intl.RelativeTimeFormat(language);
+    if (diff < 60) return t("{0} 更新", relative.format(-Math.floor(diff), "second"));
+    if (diff < 3600) return t("{0} 更新", relative.format(-Math.floor(diff / 60), "minute"));
+    if (diff < 86400) return t("{0} 更新", relative.format(-Math.floor(diff / 3600), "hour"));
+    return t("{0} 更新", date.toLocaleDateString(language, { month: "short", day: "numeric" }));
   }
 
   function renderAboutData() {
     $("#aboutVersion").textContent = state.appVersion;
-    $("#aboutCount").textContent = state.apps.length + " 个应用";
+    $("#aboutCount").textContent = appCount(state.apps.length);
     $("#aboutPath").textContent = state.dataPath || "—";
-    $("#aboutMode").textContent = state.portable ? "便携版" : "安装版";
+    $("#aboutMode").textContent = state.portable ? t("便携版") : t("安装版");
   }
 
   function toast(message, type) {
@@ -771,7 +791,7 @@
         state.scanning = true;
         state.error = null;
         lastErrorShown = "";
-        progress = { percent: 0, message: "正在读取已安装软件…" };
+        progress = { percent: 0, message: null };
         updateScanUI();
         break;
 
@@ -779,27 +799,27 @@
         state.scanning = true;
         progress = {
           percent: Number(msg.percent) || 0,
-          message: msg.message || "正在扫描…",
+          message: msg.message || null,
         };
         updateScanUI();
         break;
 
       case "launchResult": {
         if (msg.ok) {
-          toast(msg.warning || msg.message || "正在启动…", msg.warning ? "error" : "success");
+          toast(msg.warning || msg.message || t("正在启动…"), msg.warning ? "error" : "success");
           if (Array.isArray(msg.recent)) {
             state.settings.recent = msg.recent;
             renderSidebar();
             renderList();
           }
         } else {
-          toast(msg.message || "启动失败", "error");
+          toast(msg.message || t("启动失败"), "error");
         }
         break;
       }
 
       case "folderResult":
-        toast(msg.message || (msg.ok ? "已打开目录" : "无法打开目录"), msg.ok ? "success" : "error");
+        toast(msg.message || (msg.ok ? t("已打开目录") : t("无法打开目录")), msg.ok ? "success" : "error");
         break;
 
       case "favoriteChanged": {
@@ -810,7 +830,7 @@
           renderSidebar();
           renderList();
           if (ui.selectedId === msg.id) renderDetail();
-          toast(msg.favorite ? "已加入收藏" : "已取消收藏", "success");
+          toast(msg.favorite ? t("已加入收藏") : t("已取消收藏"), "success");
         }
         break;
       }
@@ -825,7 +845,7 @@
             delete state.settings.categoryOverrides[msg.app.id];
           }
           renderAll();
-          toast("分类已更新", "success");
+          toast(t("分类已更新"), "success");
         }
         break;
       }
@@ -834,15 +854,10 @@
         toast(msg.message || "", msg.error ? "error" : "info");
         break;
 
-      case "windowState": {
-        const button = $("#maximizeBtn");
-        if (button) {
-          button.innerHTML = icon(msg.maximized ? "restore" : "maximize");
-          button.title = msg.maximized ? "还原" : "最大化";
-          button.setAttribute("aria-label", msg.maximized ? "还原" : "最大化");
-        }
+      case "windowState":
+        maximized = Boolean(msg.maximized);
+        renderMaximizeButton();
         break;
-      }
     }
   }
 
@@ -904,6 +919,10 @@
       searchInput.value = "";
       searchInput.focus();
       renderList();
+    });
+
+    languageSelect.addEventListener("change", () => {
+      post({ action: "setLanguage", language: languageSelect.value });
     });
 
     sortSelect.addEventListener("change", () => {
@@ -1056,5 +1075,6 @@
   }
 
   bind();
+  renderLanguage();
   post({ action: "ready" });
 })();

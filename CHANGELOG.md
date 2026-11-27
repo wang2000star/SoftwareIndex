@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2
+
+- 支持简体中文和英文。默认跟随 Windows 显示语言，也可在应用内切换。分类说明、应用详情和安装向导均提供双语。
+- 同一份收藏、最近使用和手动分类设置可在两种语言之间使用。两种语言都支持中文、英语和拼音搜索。
+
+- Added Simplified Chinese and English for the interface, categories, app descriptions, and setup wizard. Follows the Windows display language by default and can be switched in the app.
+- Both languages share favorites, recently used apps, and manual categories. Search accepts Chinese, English, and pinyin in either language.
+
 ## 1.0.1
 
 ### 修复

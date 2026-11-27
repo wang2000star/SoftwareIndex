@@ -2,7 +2,11 @@
 param(
     [string]$Version,
     [string]$OutputDirectory = "dist",
-    [switch]$SkipInstaller
+    [switch]$SkipInstaller,
+    [switch]$IncludeMsix,
+    [string]$MsixIdentityName,
+    [string]$MsixPublisher,
+    [string]$MsixPublisherDisplayName
 )
 
 $ErrorActionPreference = "Stop"
@@ -15,6 +19,13 @@ if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z]
     throw "版本号须使用 X.Y.Z 或 X.Y.Z-preview.1 格式。"
 }
 $fileVersion = (($Version -split '-', 2)[0]) + '.0'
+if ($IncludeMsix) {
+    $identityFields = @(@($MsixIdentityName, $MsixPublisher, $MsixPublisherDisplayName) |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($identityFields.Count -notin 0, 3) {
+        throw "MSIX 正式包需要同时提供 Identity Name、Publisher 和 PublisherDisplayName。"
+    }
+}
 $dist = [IO.Path]::GetFullPath($OutputDirectory, $root)
 $buildId = "$Version-$([Guid]::NewGuid().ToString('N'))"
 $buildRoot = Join-Path $root "artifacts\$buildId"
@@ -42,6 +53,9 @@ if (Test-Path $publishedExe) {
     Move-Item -LiteralPath $publishedExe -Destination $payloadExe -Force
 }
 Copy-Item -LiteralPath (Join-Path $root "README.md") -Destination (Join-Path $payload "使用说明.md") -Force
+$englishGuide = Get-Content -LiteralPath (Join-Path $root "README.en.md") -Raw
+$englishGuide.Replace("](README.md)", "](使用说明.md)") |
+    Set-Content -LiteralPath (Join-Path $payload "README.en.md") -Encoding utf8 -NoNewline
 Copy-Item -LiteralPath (Join-Path $root "LICENSE") -Destination (Join-Path $payload "LICENSE") -Force
 Copy-Item -LiteralPath (Join-Path $root "THIRD-PARTY-NOTICES.md") -Destination (Join-Path $payload "THIRD-PARTY-NOTICES.md") -Force
 $payloadLicenses = Join-Path $payload "licenses"
@@ -52,7 +66,7 @@ New-Item -ItemType Directory -Force -Path $payloadDocs | Out-Null
 Copy-Item -Path (Join-Path $root "docs\*") -Destination $payloadDocs -Recurse -Force
 
 Write-Host "[2/4] 组装便携版..."
-foreach ($name in @("软件索引.exe", "Assets", "wwwroot", "使用说明.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "licenses", "docs")) {
+foreach ($name in @("软件索引.exe", "Assets", "wwwroot", "使用说明.md", "README.en.md", "LICENSE", "THIRD-PARTY-NOTICES.md", "licenses", "docs")) {
     $source = Join-Path $payload $name
     $target = Join-Path $portable $name
     if (Test-Path $source -PathType Container) {
@@ -91,6 +105,22 @@ if (-not $SkipInstaller) {
 $packagePaths = @($zipPath)
 if (-not $SkipInstaller) {
     $packagePaths += $installerPath
+}
+if ($IncludeMsix) {
+    Write-Host "编译 MSIX..."
+    $msixLabel = if ($identityFields.Count -eq 3) { "unsigned" } else { "local-test" }
+    $msixPath = Join-Path $dist "SoftwareIndex-$Version-win-x64-$msixLabel.msix"
+    $msixArgs = @{
+        Payload = $payload
+        Staging = Join-Path $buildRoot "msix"
+        OutputFile = $msixPath
+        PackageVersion = $fileVersion
+        IdentityName = $MsixIdentityName
+        Publisher = $MsixPublisher
+        PublisherDisplayName = $MsixPublisherDisplayName
+    }
+    & (Join-Path $root "installer\msix\New-Package.ps1") @msixArgs
+    $packagePaths += $msixPath
 }
 $checksumPath = Join-Path $dist "SHA256SUMS.txt"
 $packagePaths | ForEach-Object {

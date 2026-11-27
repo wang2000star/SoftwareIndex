@@ -9,13 +9,13 @@ namespace SoftIndex.Services;
 public sealed class KnowledgeInfo
 {
     public string Category { get; init; } = "other";
-    public string Description { get; init; } = "";
+    public LocalizedText Description { get; init; } = new("", "");
     public string[] Aliases { get; init; } = Array.Empty<string>();
 }
 
 public static class KnowledgeBase
 {
-    private sealed record Entry(Regex Regex, string Category, string Description, string[] Aliases);
+    private sealed record Entry(Regex Regex, string Category, LocalizedText Description, string[] Aliases);
 
     private static readonly List<Entry> Entries = new();
     private static readonly Dictionary<string, string[]> ExtraAliases = new(StringComparer.OrdinalIgnoreCase)
@@ -93,168 +93,168 @@ public static class KnowledgeBase
 
     static KnowledgeBase()
     {
-        Add(@"deepseek\s*harness|\bdsh\b", "ai", "本地 AI 编程助手与智能工作台，支持对话和代码任务。", "deepseek", "dsh", "ai");
-        Add(@"\bdoubao\b|豆包", "ai", "字节跳动 AI 助手，可用于对话、写作、翻译和问答。", "doubao", "ai", "聊天");
-        Add(@"\btrae\b", "ai", "AI 编程 IDE，支持智能补全、代码生成与项目开发。", "trae", "ai", "ide");
-        Add(@"\breasonix\b", "ai", "AI 助手与智能工作工具。", "reasonix", "ai");
-        Add(@"\bworkbuddy\b", "ai", "AI 办公助手，辅助处理日常工作任务。", "workbuddy", "ai", "办公");
-        Add(@"\bzcode\b", "ai", "AI 编程与开发工具。", "zcode", "ai", "code");
-        Add(@"copilot", "ai", "GitHub Copilot 命令行助手，在终端里用 AI 辅助编程。", "copilot", "github copilot", "ai");
-        Add(@"visual\s*studio\s*code|\bvscode\b|\bcode\.exe\b", "dev", "轻量级代码编辑器，支持多语言、调试、Git 与插件扩展。", "vscode", "vs code", "编辑器", "code");
-        Add(@"visual\s*studio(?!\s*code)|\bdevenv\.exe\b", "dev", "微软集成开发环境，用于 .NET、C++ 等项目管理与调试。", "vs", "visual studio", "ide");
-        Add(@"android\s*studio", "dev", "Android 应用开发 IDE，包含模拟器、调试和 Gradle 工具。", "android", "安卓", "ide");
-        Add(@"deveco", "dev", "鸿蒙 HarmonyOS 应用开发 IDE。", "harmony", "鸿蒙", "deveco");
-        Add(@"git\s*lfs", "dev", "Git 大文件存储扩展，管理仓库中的大型二进制文件。", "git lfs", "git");
-        Add(@"github\s*cli|\bgh\.exe\b", "dev", "GitHub 官方命令行工具，管理仓库、Issue 和 Pull Request。", "gh", "github", "cli");
-        Add(@"\bgit\b|git-bash|git-cmd", "dev", "分布式版本控制工具，用于代码版本管理与协作。", "git", "版本控制");
-        Add(@"\bnvm\b", "dev", "Node.js 版本管理器，可切换不同 Node 版本。", "nvm", "node");
-        Add(@"\bpython\b|python3", "dev", "Python 编程语言运行环境与开发工具。", "python", "py");
-        Add(@"anaconda|miniconda", "dev", "Python 数据科学发行版，包含 conda、Jupyter 和常用库。", "conda", "python", "jupyter");
-        Add(@"docker", "dev", "容器开发与运行平台，快速构建和隔离应用环境。", "docker", "container", "容器");
-        Add(@"\bwsl\b|ubuntu-", "dev", "Windows 上的 Linux 子系统，可直接运行 Linux 工具链。", "wsl", "linux", "ubuntu", "子系统");
-        Add(@"\bqt\b", "dev", "跨平台 C++/QML 开发框架与工具链。", "qt", "c++");
-        Add(@"vivado|vitis|xilinx", "dev", "Xilinx FPGA 开发、综合与嵌入式软件工具。", "xilinx", "fpga", "vivado", "vitis");
-        Add(@"tex\s*live|texdoctk", "dev", "TeX 排版系统与宏包集合，用于论文和技术文档。", "latex", "tex", "论文");
-        Add(@"wolfram|mathematica", "study", "Wolfram 数学计算、符号运算与知识引擎。", "mathematica", "math", "数学");
-        Add(@"visual\s*studio\s*installer|blend\s*for\s*visual", "dev", "Visual Studio 相关开发工具。", "visual studio", "dev");
-        Add(@"\bputty\b", "network", "SSH/Telnet 远程连接客户端。", "ssh", "telnet", "远程");
-        Add(@"wireshark", "network", "网络协议抓包与分析工具。", "抓包", "网络分析", "pcap");
-        Add(@"clash|\bv2ray\b|\bproxy\b", "network", "网络代理客户端，用于规则分流和科学上网。", "clash", "vpn", "代理");
-        Add(@"uu加速器|uu\s*加速", "network", "网易 UU 游戏加速器，降低外服游戏延迟。", "uu", "加速器", "游戏加速");
-        Add(@"uu远程|gameviewer", "network", "网易 UU 远程控制工具，可远程操作电脑。", "uu", "远程控制", "远程");
-        Add(@"eshare", "network", "无线投屏与多屏互动工具。", "投屏", "eshare", "screen share");
-        Add(@"google\s*chrome|\bchrome\b", "network", "Google 出品的网页浏览器，支持扩展与多标签。", "chrome", "浏览器", "browser");
-        Add(@"microsoft\s*edge|\bmsedge\b", "network", "微软 Edge 浏览器，基于 Chromium，支持扩展和垂直标签。", "edge", "浏览器", "browser");
-        Add(@"firefox", "network", "Mozilla Firefox 网页浏览器，注重隐私与开放标准。", "firefox", "浏览器", "browser");
-        Add(@"remote\s*desktop|远程桌面", "network", "Windows 远程桌面连接工具。", "rdp", "远程", "remote");
-        Add(@"腾讯会议|wemeet|tencent\s*meeting", "chat", "腾讯视频会议工具，支持多人通话、屏幕共享和录制。", "wemeet", "meeting", "会议");
-        Add(@"微信|wechat|weixin", "chat", "腾讯即时通讯工具，支持聊天、支付、小程序和文件传输。", "微信", "wechat", "weixin", "wx", "聊天");
-        Add(@"qq音乐|qqmusic", "media", "腾讯 QQ 音乐播放器，支持在线音乐与本地播放。", "qqmusic", "music", "音乐");
-        Add(@"\bqq\b", "chat", "腾讯 QQ 即时通讯工具，支持聊天、群组和文件传输。", "qq", "聊天");
-        Add(@"钉钉|dingtalk|飞书|feishu|lark|telegram|discord|\bslack\b", "chat", "即时通讯与团队协作应用。", "chat", "聊天", "协作");
-        Add(@"阿里云盘|adrive", "cloud", "阿里云盘客户端，用于云端文件存储、同步和分享。", "aliyunpan", "adrive", "云盘", "网盘");
-        Add(@"百度网盘|baidunetdisk", "cloud", "百度网盘客户端，用于文件备份、下载和分享。", "baidu", "云盘", "网盘");
-        Add(@"夸克网盘|quark", "cloud", "夸克网盘客户端，用于文件存储、下载与备份。", "quark", "云盘", "网盘");
-        Add(@"gopeed", "cloud", "轻量级多协议下载器，支持 HTTP、BitTorrent 等。", "gopeed", "下载", "download");
-        Add(@"迅雷|thunder|\bidm\b|motrix|qbittorrent|utorrent", "cloud", "下载工具，用于文件下载与传输。", "下载", "download", "torrent");
-        Add(@"7-zip|winrar|bandizip|peazip", "system", "压缩与解压工具，支持 7z、ZIP、RAR 等常见格式。", "7z", "7zip", "压缩", "解压", "zip");
-        Add(@"everythingtoolbar", "system", "把 Everything 的文件搜索集成到 Windows 任务栏。", "everything", "搜索", "toolbar");
-        Add(@"\beverything\b", "system", "毫秒级文件名搜索工具，快速定位本机文件和文件夹。", "everything", "搜索", "文件搜索", "search");
-        Add(@"mem\s*reduct", "hardware", "轻量级内存清理工具，可释放工作集和系统缓存。", "mem reduct", "内存清理", "memory");
-        Add(@"crystaldiskinfo", "hardware", "硬盘健康检测工具，查看 SMART 状态和温度。", "硬盘", "ssd", "smart");
-        Add(@"hwinfo", "hardware", "硬件信息检测与传感器监控工具，查看温度、电压和频率。", "硬件", "温度", "传感器");
-        Add(@"diskgenius", "hardware", "磁盘分区、数据恢复与备份工具。", "分区", "磁盘", "数据恢复");
-        Add(@"分区助手|partition\s*assistant", "hardware", "磁盘分区管理与无损调整工具。", "aomei", "partition", "分区");
-        Add(@"傲梅轻松备份|backupper", "hardware", "系统、磁盘和文件备份还原工具。", "aomei", "backup", "备份");
-        Add(@"图吧工具箱", "hardware", "硬件检测、跑分与系统维护工具合集。", "图吧", "硬件检测", "toolbox");
-        Add(@"samsung\s*magician", "hardware", "三星固态硬盘管理与性能优化工具。", "samsung", "ssd", "硬盘");
-        Add(@"intel.*diagnostic|processor\s*diagnostic", "hardware", "英特尔处理器诊断与稳定性测试工具。", "intel", "cpu", "诊断");
-        Add(@"intel.*arc|intel.*driver|driverdoc|lenovo\s*vantage", "hardware", "硬件驱动、设备管理与性能优化工具。", "driver", "驱动", "hardware");
-        Add(@"lenovo\s*smart|联想智能引擎|lenovo\s*appearance", "system", "联想电脑的智能优化与系统管理工具。", "lenovo", "联想", "系统优化");
-        Add(@"autohotkey|\bahk\b", "system", "Windows 自动化脚本工具，可用快捷键和脚本自动操作。", "ahk", "自动化", "快捷键");
-        Add(@"seelen\s*ui", "system", "Windows 桌面美化与任务栏定制工具。", "seelen", "桌面美化", "taskbar");
-        Add(@"wallpaper\s*engine|壁纸引擎", "system", "动态壁纸与桌面美化工具，支持创意工坊壁纸。", "wallpaper", "壁纸", "动态壁纸");
-        Add(@"powertoys", "system", "微软官方 Windows 效率工具集，包含窗口管理、取色等。", "powertoys", "效率", "windows");
-        Add(@"key\s*store\s*explorer|keystore", "security", "Java 密钥库与证书管理工具。", "keystore", "证书", "java");
-        Add(@"veracrypt|truecrypt", "security", "磁盘与文件加密工具，创建加密卷保护隐私数据。", "加密", "encryption", "隐私");
-        Add(@"bitwarden|keepass|1password|火绒|360安全|windows\s*安全|defender|kaspersky|norton|antivirus", "security", "安全防护、密码管理或病毒查杀工具。", "安全", "security", "杀毒");
-        Add(@"adobe\s*illustrator|\billustrator\b", "design", "Adobe 矢量图形设计软件，用于插画、Logo 和排版。", "ai", "illustrator", "矢量");
-        Add(@"adobe\s*photoshop|\bphotoshop\b", "design", "Adobe 图像处理软件，用于修图、合成和数字绘画。", "ps", "photoshop", "修图");
-        Add(@"\bgimp\b", "design", "开源图像编辑软件，支持修图、合成和插件。", "gimp", "修图", "image");
-        Add(@"inkscape", "design", "开源矢量图形编辑软件，适合 SVG、Logo 和插画。", "svg", "矢量", "vector");
-        Add(@"blender", "design", "开源 3D 建模、动画、渲染与视频编辑软件。", "3d", "建模", "blender");
-        Add(@"openshot", "design", "开源视频剪辑软件，支持多轨时间线和转场效果。", "剪辑", "视频剪辑", "video editor");
-        Add(@"clipchamp|剪映|capcut|davinci|premiere|after\s*effects", "design", "视频剪辑与后期制作工具。", "剪辑", "视频", "video");
-        Add(@"obs\s*studio", "media", "直播推流与屏幕录制软件，支持场景和音频混合。", "obs", "录屏", "直播");
-        Add(@"ev录屏|evcapture", "media", "屏幕录制与直播工具，支持摄像头和麦克风。", "录屏", "screen recorder", "ev");
-        Add(@"aimp|foobar|spotify|网易云音乐|netease\s*cloud\s*music", "media", "音乐播放器，支持本地音频和在线音乐。", "music", "音乐", "播放器");
-        Add(@"腾讯视频|qqlive|爱奇艺|bilibili|vlc|potplayer|\bmpv\b", "media", "视频播放器，支持常见视频格式和在线播放。", "视频", "播放器", "video");
-        Add(@"microsoft\s*office|\bwinword\b|\bexcel\b|\bpowerpnt\b|\bonenote\b|\boutlook\b", "office", "微软 Office 办公套件，处理文档、表格、演示和邮件。", "office", "word", "excel", "ppt");
-        Add(@"\bword\b", "office", "Microsoft Word 文档编辑软件，用于写作和排版。", "word", "doc", "文档");
-        Add(@"\bexcel\b", "office", "Microsoft Excel 电子表格软件，用于数据计算与分析。", "excel", "表格", "数据");
-        Add(@"\bpowerpoint\b|\bppt\b", "office", "Microsoft PowerPoint 演示文稿软件，用于制作幻灯片。", "ppt", "幻灯片", "演示");
-        Add(@"\bonenote\b", "office", "微软 OneNote 笔记软件，支持多设备同步和手写。", "onenote", "笔记", "note");
-        Add(@"\boutlook\b", "office", "微软邮件与日历客户端。", "outlook", "邮件", "mail");
-        Add(@"wps\s*pdf", "office", "WPS PDF 阅读、编辑与格式转换工具。", "pdf", "wps");
-        Add(@"wps\s*文字|\bwps\b", "office", "WPS Office 办公套件，处理文字、表格、演示和 PDF。", "wps", "office", "办公");
-        Add(@"pdf", "office", "PDF 阅读、编辑或格式转换工具。", "pdf", "文档");
-        Add(@"typora", "office", "简洁的 Markdown 编辑器，支持实时预览和导出。", "markdown", "md", "写作");
-        Add(@"zotero", "study", "文献管理与引用工具，收集、整理和引用研究资料。", "文献", "引用", "research");
-        Add(@"obsidian|notion|logseq", "office", "笔记与知识管理工具，支持双向链接和结构化整理。", "笔记", "note", "知识库");
-        Add(@"anki|多邻国|duolingo|词典|dictionary", "study", "学习、记忆或语言查询工具。", "学习", "study", "词典");
-        Add(@"steam", "game", "Steam 游戏平台，购买、下载、管理和启动游戏。", "steam", "游戏", "game");
-        Add(@"epic\s*games", "game", "Epic Games 游戏平台与启动器。", "epic", "游戏", "game");
-        Add(@"洛克王国|rock\s*kingdom", "game", "腾讯洛克王国系列游戏。", "洛克王国", "game");
-        Add(@"dragon\s*ball|sparking|七龙珠", "game", "《七龙珠 电光炸裂！ZERO》格斗游戏。", "dragon ball", "七龙珠", "game");
-        Add(@"human\s*fall\s*flat|人类一败涂地", "game", "《人类一败涂地》物理益智合作游戏。", "human fall flat", "game");
-        Add(@"\bcypher\b", "game", "Cypher 解谜射击游戏。", "cypher", "game");
-        Add(@"stardew\s*valley|星露谷", "game", "《星露谷物语》农场经营与生活模拟游戏。", "stardew", "星露谷", "game");
-        Add(@"\bxbox\b|solitaire|纸牌", "game", "Xbox 游戏服务或休闲游戏。", "xbox", "game");
-        Add(@"\bvmware\b|virtualbox|hyper-v", "system", "虚拟机软件，在电脑上运行多个独立操作系统。", "vm", "虚拟机", "virtual machine");
-        Add(@"windows\s*terminal|\bterminal\b|命令提示符|powershell", "system", "终端与命令行工具，用于执行命令和脚本。", "terminal", "shell", "命令行");
-        Add(@"\bcalculator\b|计算器", "system", "Windows 计算器，支持标准、科学和程序员模式。", "calculator", "计算", "calc");
-        Add(@"\bnotepad\b|记事本", "system", "Windows 记事本，快速记录和编辑纯文本。", "notepad", "文本", "txt");
-        Add(@"\bpaint\b|画图", "design", "Windows 画图，进行简单的图像绘制和编辑。", "paint", "画图", "绘图");
-        Add(@"截图工具|snipping\s*tool|snipaste", "system", "屏幕截图与标注工具，快速截取屏幕区域。", "截图", "screenshot", "snip");
-        Add(@"\bphotos\b|照片", "media", "照片查看与管理应用，支持相册和简单编辑。", "photos", "图片", "相册");
-        Add(@"camera|相机", "media", "使用摄像头拍照和录像。", "camera", "相机", "拍照");
-        Add(@"时钟|clock", "system", "时钟、计时器与专注工具。", "clock", "计时", "timer");
-        Add(@"录音机|sound\s*recorder", "media", "录制麦克风音频并保存。", "录音", "record", "audio");
-        Add(@"媒体播放器|media\s*player|电影和电视|zune", "media", "播放本地音乐和视频。", "media", "player", "视频");
-        Add(@"地图|maps", "system", "地图与位置查询应用。", "maps", "地图", "导航");
-        Add(@"天气|weather", "system", "天气查询与预报应用。", "weather", "天气");
-        Add(@"邮件|\bmail\b|日历|calendar", "office", "邮件、日历与日程管理应用。", "mail", "邮件", "calendar");
-        Add(@"待办|to\s*do", "office", "任务与待办事项管理应用。", "todo", "待办", "任务");
-        Add(@"便笺|sticky\s*notes", "office", "便笺记事应用，快速记录临时想法。", "sticky notes", "便笺", "note");
-        Add(@"手机连接|phone\s*link", "system", "连接手机与电脑，同步通知、消息和照片。", "phone link", "手机", "连接");
-        Add(@"microsoft\s*store|\bstore\b", "system", "微软应用商店，安装和更新 Windows 应用。", "store", "商店", "应用商店");
-        Add(@"放大镜|magnify|讲述人|narrator|语音访问|voice\s*access", "system", "Windows 辅助功能工具。", "辅助", "accessibility");
-        Add(@"搜狗输入法|sogou.*输入法|\bime\b", "system", "搜狗拼音输入法，支持中文输入、词库和皮肤。", "sogou", "输入法", "ime", "打字");
-        Add(@"pdf编辑转换器|sogou\s*pdf", "office", "PDF 阅读、编辑与格式转换工具。", "pdf", "转换");
-        Add(@"联想智能会议助手|ai\s*meeting", "chat", "联想智能会议助手，支持会议记录和语音转写。", "lenovo", "会议", "meeting");
-        Add(@"联想智能引擎", "system", "联想电脑智能优化与系统管理工具。", "lenovo", "联想", "系统优化");
-        Add(@"\bwps\b", "office", "WPS Office 办公套件，处理文字、表格、演示和 PDF。", "wps", "office", "办公");
-        Add(@"deepseek", "ai", "DeepSeek AI 助手，支持对话、写作、编程与知识问答。", "deepseek", "ai");
-        Add(@"\bclaude\b|chatgpt|\bgemini\b", "ai", "AI 对话助手，用于问答、写作和内容生成。", "ai", "chat");
-        Add(@"ai工具箱|ai\s*toolbox", "ai", "AI 工具聚合入口。", "ai", "工具箱");
-        Add(@"utools", "system", "uTools 效率工具集，通过关键词快速调用插件和功能。", "utools", "效率", "工具");
-        Add(@"v2rayn|\bv2ray\b", "network", "V2Ray 代理客户端，用于网络分流与代理连接。", "v2ray", "代理", "vpn");
-        Add(@"dnsjumper", "network", "DNS 服务器测速与切换工具。", "dns", "网络");
-        Add(@"realvnc|vncviewer|\bvnc\b", "network", "VNC 远程桌面客户端，连接并控制远程电脑。", "vnc", "远程", "remote");
-        Add(@"wiztree", "hardware", "磁盘空间分析工具，快速查看文件夹和文件占用。", "磁盘", "空间", "disk");
-        Add(@"losslesscut", "media", "无损视频剪切工具，快速裁剪音视频片段。", "视频", "剪辑", "video");
-        Add(@"\bqimgv\b", "media", "轻量级图片查看器，支持快速浏览和缩放。", "图片", "看图", "image");
-        Add(@"asn1editor", "dev", "ASN.1 数据结构编辑与查看工具。", "asn1", "开发");
-        Add(@"openssl", "dev", "OpenSSL 加密库与命令行工具，用于证书和加密操作。", "ssl", "证书", "加密");
-        Add(@"\bgeek\b", "system", "Geek Uninstaller 软件卸载与残留清理工具。", "卸载", "uninstall", "清理");
-        Add(@"application verifier|app\s*cert\s*kit|\bwindbg\b", "dev", "Windows 开发、调试与应用程序验证工具。", "debug", "开发", "windows");
-        Add(@"character\s*map|charmap", "system", "Windows 字符映射表，查看和复制特殊字符。", "字符", "char", "unicode");
-        Add(@"dfrgui|defrag", "hardware", "Windows 磁盘碎片整理与驱动器优化工具。", "碎片", "磁盘", "优化");
-        Add(@"iscsi", "network", "iSCSI 发起程序，连接网络存储设备。", "iscsi", "存储", "网络");
-        Add(@"live\s*captions", "system", "Windows 实时字幕辅助功能。", "字幕", "辅助");
-        Add(@"memory\s*diagnostics|mdsched", "hardware", "Windows 内存诊断工具，检查内存硬件问题。", "内存", "诊断");
-        Add(@"odbc", "dev", "ODBC 数据源管理器，配置数据库连接。", "数据库", "odbc");
-        Add(@"on-screen\s*keyboard|\bosk\b", "system", "Windows 屏幕键盘辅助工具。", "键盘", "辅助");
-        Add(@"registry\s*editor|regedit", "system", "Windows 注册表编辑器，查看和修改系统配置。", "注册表", "regedit");
-        Add(@"resource\s*monitor|perfmon", "system", "Windows 性能与资源监视工具。", "性能", "监视");
-        Add(@"speech\s*recognition", "system", "Windows 语音识别工具。", "语音", "识别");
-        Add(@"system\s*configuration|msconfig", "system", "Windows 系统配置工具，管理启动项和服务。", "启动", "配置");
-        Add(@"system\s*information|msinfo", "hardware", "Windows 系统信息查看工具。", "系统信息", "硬件");
-        Add(@"task\s*manager", "system", "Windows 任务管理器，查看进程、性能和启动项。", "进程", "任务", "性能");
-        Add(@"hyper-v|vmcreate", "system", "Windows 虚拟化工具，创建和管理虚拟机。", "虚拟机", "hyper-v");
-        Add(@"\bubuntu\b", "dev", "Ubuntu Linux 子系统，运行 Linux 开发环境。", "wsl", "linux", "ubuntu");
-        Add(@"dolby\s*atmos", "media", "杜比全景声音频增强应用。", "音效", "dolby", "音频");
-        Add(@"lenovo\s*hotkeys|smart\s*noise", "hardware", "联想电脑的快捷键、麦克风降噪等硬件功能。", "lenovo", "联想", "硬件");
-        Add(@"translucenttb", "system", "Windows 任务栏透明化美化工具。", "任务栏", "美化", "透明");
-        Add(@"windows\s*备份|windows\s*backup", "system", "Windows 系统备份与还原工具。", "备份", "还原");
-        Add(@"\bcortana\b|\bfamily\b|\bglance\b|混合现实", "system", "Windows 系统附带功能应用。", "windows", "系统");
-        Add(@"\bjournal\b|whiteboard", "office", "手写笔记与白板协作应用。", "笔记", "白板", "note");
-        Add(@"中国专利|专利认证|专利公告", "study", "专利查询与知识产权相关应用。", "专利", "知识产权", "查询");
-        Add(@"ecc_sign|ecc\s*sign", "security", "数字证书与签名相关工具。", "证书", "签名", "security");
-        Add(@"软件索引|soft\s*index|softindex", "system", "本机软件分类、搜索与快速启动工具。", "软件索引", "softindex", "应用库");
+        Add(@"deepseek\s*harness|\bdsh\b", "ai", new("本地 AI 编程助手与智能工作台，支持对话和代码任务。", "A local AI coding workspace for chat and coding tasks."), "deepseek", "dsh", "ai");
+        Add(@"\bdoubao\b|豆包", "ai", new("字节跳动 AI 助手，可用于对话、写作、翻译和问答。", "ByteDance's AI assistant for chat, writing, translation, and questions."), "doubao", "ai", "聊天");
+        Add(@"\btrae\b", "ai", new("AI 编程 IDE，支持智能补全、代码生成与项目开发。", "An AI-assisted IDE with code completion, generation, and project tools."), "trae", "ai", "ide");
+        Add(@"\breasonix\b", "ai", new("AI 助手与智能工作工具。", "An AI assistant for everyday work."), "reasonix", "ai");
+        Add(@"\bworkbuddy\b", "ai", new("AI 办公助手，辅助处理日常工作任务。", "An AI assistant for everyday office tasks."), "workbuddy", "ai", "办公");
+        Add(@"\bzcode\b", "ai", new("AI 编程与开发工具。", "AI tools for coding and development."), "zcode", "ai", "code");
+        Add(@"copilot", "ai", new("GitHub Copilot 命令行助手，在终端里用 AI 辅助编程。", "GitHub Copilot for AI-assisted coding in the terminal."), "copilot", "github copilot", "ai");
+        Add(@"visual\s*studio\s*code|\bvscode\b|\bcode\.exe\b", "dev", new("轻量级代码编辑器，支持多语言、调试、Git 与插件扩展。", "A lightweight code editor with debugging, Git, and extensions."), "vscode", "vs code", "编辑器", "code");
+        Add(@"visual\s*studio(?!\s*code)|\bdevenv\.exe\b", "dev", new("微软集成开发环境，用于 .NET、C++ 等项目管理与调试。", "Microsoft's IDE for building and debugging .NET and C++ projects."), "vs", "visual studio", "ide");
+        Add(@"android\s*studio", "dev", new("Android 应用开发 IDE，包含模拟器、调试和 Gradle 工具。", "An Android IDE with an emulator, a debugger, and Gradle tools."), "android", "安卓", "ide");
+        Add(@"deveco", "dev", new("鸿蒙 HarmonyOS 应用开发 IDE。", "An IDE for developing HarmonyOS apps."), "harmony", "鸿蒙", "deveco");
+        Add(@"git\s*lfs", "dev", new("Git 大文件存储扩展，管理仓库中的大型二进制文件。", "A Git extension for storing large binary files."), "git lfs", "git");
+        Add(@"github\s*cli|\bgh\.exe\b", "dev", new("GitHub 官方命令行工具，管理仓库、Issue 和 Pull Request。", "GitHub's command-line tool for repositories, issues, and pull requests."), "gh", "github", "cli");
+        Add(@"\bgit\b|git-bash|git-cmd", "dev", new("分布式版本控制工具，用于代码版本管理与协作。", "Distributed version control for code and collaboration."), "git", "版本控制");
+        Add(@"\bnvm\b", "dev", new("Node.js 版本管理器，可切换不同 Node 版本。", "A version manager for switching between Node.js versions."), "nvm", "node");
+        Add(@"\bpython\b|python3", "dev", new("Python 编程语言运行环境与开发工具。", "The Python runtime and development tools."), "python", "py");
+        Add(@"anaconda|miniconda", "dev", new("Python 数据科学发行版，包含 conda、Jupyter 和常用库。", "A Python data science distribution with conda, Jupyter, and libraries."), "conda", "python", "jupyter");
+        Add(@"docker", "dev", new("容器开发与运行平台，快速构建和隔离应用环境。", "A platform for developing, running, and isolating apps in containers."), "docker", "container", "容器");
+        Add(@"\bwsl\b|ubuntu-", "dev", new("Windows 上的 Linux 子系统，可直接运行 Linux 工具链。", "The Windows Subsystem for Linux runs Linux development tools."), "wsl", "linux", "ubuntu", "子系统");
+        Add(@"\bqt\b", "dev", new("跨平台 C++/QML 开发框架与工具链。", "A cross-platform C++ and QML framework and toolchain."), "qt", "c++");
+        Add(@"vivado|vitis|xilinx", "dev", new("Xilinx FPGA 开发、综合与嵌入式软件工具。", "Xilinx tools for FPGA design, synthesis, and embedded development."), "xilinx", "fpga", "vivado", "vitis");
+        Add(@"tex\s*live|texdoctk", "dev", new("TeX 排版系统与宏包集合，用于论文和技术文档。", "A TeX distribution and packages for typesetting technical documents."), "latex", "tex", "论文");
+        Add(@"wolfram|mathematica", "study", new("Wolfram 数学计算、符号运算与知识引擎。", "Wolfram tools for numerical and symbolic computation."), "mathematica", "math", "数学");
+        Add(@"visual\s*studio\s*installer|blend\s*for\s*visual", "dev", new("Visual Studio 相关开发工具。", "Development tools for Visual Studio."), "visual studio", "dev");
+        Add(@"\bputty\b", "network", new("SSH/Telnet 远程连接客户端。", "A remote connection client for SSH and Telnet."), "ssh", "telnet", "远程");
+        Add(@"wireshark", "network", new("网络协议抓包与分析工具。", "Captures and analyzes network packets."), "抓包", "网络分析", "pcap");
+        Add(@"clash|\bv2ray\b|\bproxy\b", "network", new("网络代理客户端，用于规则分流和科学上网。", "A network proxy with rule-based routing."), "clash", "vpn", "代理");
+        Add(@"uu加速器|uu\s*加速", "network", new("网易 UU 游戏加速器，降低外服游戏延迟。", "NetEase UU reduces latency when connecting to game servers."), "uu", "加速器", "游戏加速");
+        Add(@"uu远程|gameviewer", "network", new("网易 UU 远程控制工具，可远程操作电脑。", "NetEase UU lets you control a computer remotely."), "uu", "远程控制", "远程");
+        Add(@"eshare", "network", new("无线投屏与多屏互动工具。", "Wireless screen casting and multi-screen sharing."), "投屏", "eshare", "screen share");
+        Add(@"google\s*chrome|\bchrome\b", "network", new("Google 出品的网页浏览器，支持扩展与多标签。", "Google's web browser with tabs and extensions."), "chrome", "浏览器", "browser");
+        Add(@"microsoft\s*edge|\bmsedge\b", "network", new("微软 Edge 浏览器，基于 Chromium，支持扩展和垂直标签。", "Microsoft's Chromium browser with extensions and vertical tabs."), "edge", "浏览器", "browser");
+        Add(@"firefox", "network", new("Mozilla Firefox 网页浏览器，注重隐私与开放标准。", "Mozilla's browser with a focus on privacy and open standards."), "firefox", "浏览器", "browser");
+        Add(@"remote\s*desktop|远程桌面", "network", new("Windows 远程桌面连接工具。", "Connects to Windows PCs using Remote Desktop."), "rdp", "远程", "remote");
+        Add(@"腾讯会议|wemeet|tencent\s*meeting", "chat", new("腾讯视频会议工具，支持多人通话、屏幕共享和录制。", "Tencent's video meeting app with screen sharing and recording."), "wemeet", "meeting", "会议");
+        Add(@"微信|wechat|weixin", "chat", new("腾讯即时通讯工具，支持聊天、支付、小程序和文件传输。", "Tencent's messaging app for chats, payments, mini apps, and file sharing."), "微信", "wechat", "weixin", "wx", "聊天");
+        Add(@"qq音乐|qqmusic", "media", new("腾讯 QQ 音乐播放器，支持在线音乐与本地播放。", "Tencent's QQ Music plays local audio and streams music."), "qqmusic", "music", "音乐");
+        Add(@"\bqq\b", "chat", new("腾讯 QQ 即时通讯工具，支持聊天、群组和文件传输。", "Tencent's QQ messenger for chats, groups, and file sharing."), "qq", "聊天");
+        Add(@"钉钉|dingtalk|飞书|feishu|lark|telegram|discord|\bslack\b", "chat", new("即时通讯与团队协作应用。", "Messaging and team collaboration."), "chat", "聊天", "协作");
+        Add(@"阿里云盘|adrive", "cloud", new("阿里云盘客户端，用于云端文件存储、同步和分享。", "Alibaba's cloud drive for storing, syncing, and sharing files."), "aliyunpan", "adrive", "云盘", "网盘");
+        Add(@"百度网盘|baidunetdisk", "cloud", new("百度网盘客户端，用于文件备份、下载和分享。", "Baidu's cloud drive for backup, downloads, and file sharing."), "baidu", "云盘", "网盘");
+        Add(@"夸克网盘|quark", "cloud", new("夸克网盘客户端，用于文件存储、下载与备份。", "Quark's cloud drive for file storage, downloads, and backup."), "quark", "云盘", "网盘");
+        Add(@"gopeed", "cloud", new("轻量级多协议下载器，支持 HTTP、BitTorrent 等。", "A lightweight downloader for HTTP, BitTorrent, and other protocols."), "gopeed", "下载", "download");
+        Add(@"迅雷|thunder|\bidm\b|motrix|qbittorrent|utorrent", "cloud", new("下载工具，用于文件下载与传输。", "Downloads and transfers files."), "下载", "download", "torrent");
+        Add(@"7-zip|winrar|bandizip|peazip", "system", new("压缩与解压工具，支持 7z、ZIP、RAR 等常见格式。", "Creates and extracts archives in formats such as 7z, ZIP, and RAR."), "7z", "7zip", "压缩", "解压", "zip");
+        Add(@"everythingtoolbar", "system", new("把 Everything 的文件搜索集成到 Windows 任务栏。", "Adds Everything file search to the Windows taskbar."), "everything", "搜索", "toolbar");
+        Add(@"\beverything\b", "system", new("毫秒级文件名搜索工具，快速定位本机文件和文件夹。", "Quickly finds local files and folders by name."), "everything", "搜索", "文件搜索", "search");
+        Add(@"mem\s*reduct", "hardware", new("轻量级内存清理工具，可释放工作集和系统缓存。", "Frees memory from working sets and system caches."), "mem reduct", "内存清理", "memory");
+        Add(@"crystaldiskinfo", "hardware", new("硬盘健康检测工具，查看 SMART 状态和温度。", "Checks drive health, SMART status, and temperature."), "硬盘", "ssd", "smart");
+        Add(@"hwinfo", "hardware", new("硬件信息检测与传感器监控工具，查看温度、电压和频率。", "Reports hardware details and monitors temperature, voltage, and clock speed."), "硬件", "温度", "传感器");
+        Add(@"diskgenius", "hardware", new("磁盘分区、数据恢复与备份工具。", "Partitions disks, recovers data, and makes backups."), "分区", "磁盘", "数据恢复");
+        Add(@"分区助手|partition\s*assistant", "hardware", new("磁盘分区管理与无损调整工具。", "Manages and resizes disk partitions."), "aomei", "partition", "分区");
+        Add(@"傲梅轻松备份|backupper", "hardware", new("系统、磁盘和文件备份还原工具。", "Backs up and restores systems, disks, and files."), "aomei", "backup", "备份");
+        Add(@"图吧工具箱", "hardware", new("硬件检测、跑分与系统维护工具合集。", "A collection of hardware diagnostics, benchmarks, and maintenance tools."), "图吧", "硬件检测", "toolbox");
+        Add(@"samsung\s*magician", "hardware", new("三星固态硬盘管理与性能优化工具。", "Manages Samsung SSDs and helps optimize their performance."), "samsung", "ssd", "硬盘");
+        Add(@"intel.*diagnostic|processor\s*diagnostic", "hardware", new("英特尔处理器诊断与稳定性测试工具。", "Tests Intel processors and checks stability."), "intel", "cpu", "诊断");
+        Add(@"intel.*arc|intel.*driver|driverdoc|lenovo\s*vantage", "hardware", new("硬件驱动、设备管理与性能优化工具。", "Tools for drivers, device management, and hardware performance."), "driver", "驱动", "hardware");
+        Add(@"lenovo\s*smart|联想智能引擎|lenovo\s*appearance", "system", new("联想电脑的智能优化与系统管理工具。", "Tools for managing and optimizing Lenovo PCs."), "lenovo", "联想", "系统优化");
+        Add(@"autohotkey|\bahk\b", "system", new("Windows 自动化脚本工具，可用快捷键和脚本自动操作。", "Automates Windows tasks with scripts and keyboard shortcuts."), "ahk", "自动化", "快捷键");
+        Add(@"seelen\s*ui", "system", new("Windows 桌面美化与任务栏定制工具。", "Customizes the Windows desktop and taskbar."), "seelen", "桌面美化", "taskbar");
+        Add(@"wallpaper\s*engine|壁纸引擎", "system", new("动态壁纸与桌面美化工具，支持创意工坊壁纸。", "Animated wallpapers and desktop customization with Workshop support."), "wallpaper", "壁纸", "动态壁纸");
+        Add(@"powertoys", "system", new("微软官方 Windows 效率工具集，包含窗口管理、取色等。", "Microsoft Windows utilities for window management, color picking, and more."), "powertoys", "效率", "windows");
+        Add(@"key\s*store\s*explorer|keystore", "security", new("Java 密钥库与证书管理工具。", "Manages Java keystores and certificates."), "keystore", "证书", "java");
+        Add(@"veracrypt|truecrypt", "security", new("磁盘与文件加密工具，创建加密卷保护隐私数据。", "Encrypts files and disks in protected volumes."), "加密", "encryption", "隐私");
+        Add(@"bitwarden|keepass|1password|火绒|360安全|windows\s*安全|defender|kaspersky|norton|antivirus", "security", new("安全防护、密码管理或病毒查杀工具。", "Provides security, password management, or antivirus protection."), "安全", "security", "杀毒");
+        Add(@"adobe\s*illustrator|\billustrator\b", "design", new("Adobe 矢量图形设计软件，用于插画、Logo 和排版。", "Adobe vector design software for illustrations, logos, and layouts."), "ai", "illustrator", "矢量");
+        Add(@"adobe\s*photoshop|\bphotoshop\b", "design", new("Adobe 图像处理软件，用于修图、合成和数字绘画。", "Adobe image editing software for retouching, compositing, and painting."), "ps", "photoshop", "修图");
+        Add(@"\bgimp\b", "design", new("开源图像编辑软件，支持修图、合成和插件。", "An open-source image editor with retouching, compositing, and plugins."), "gimp", "修图", "image");
+        Add(@"inkscape", "design", new("开源矢量图形编辑软件，适合 SVG、Logo 和插画。", "An open-source vector editor for SVG, logos, and illustrations."), "svg", "矢量", "vector");
+        Add(@"blender", "design", new("开源 3D 建模、动画、渲染与视频编辑软件。", "Open-source software for 3D modeling, animation, rendering, and video editing."), "3d", "建模", "blender");
+        Add(@"openshot", "design", new("开源视频剪辑软件，支持多轨时间线和转场效果。", "An open-source video editor with a multitrack timeline and transitions."), "剪辑", "视频剪辑", "video editor");
+        Add(@"clipchamp|剪映|capcut|davinci|premiere|after\s*effects", "design", new("视频剪辑与后期制作工具。", "Tools for video editing and post-production."), "剪辑", "视频", "video");
+        Add(@"obs\s*studio", "media", new("直播推流与屏幕录制软件，支持场景和音频混合。", "Live streaming and screen recording with scenes and audio mixing."), "obs", "录屏", "直播");
+        Add(@"ev录屏|evcapture", "media", new("屏幕录制与直播工具，支持摄像头和麦克风。", "Screen recording and live streaming with webcam and microphone support."), "录屏", "screen recorder", "ev");
+        Add(@"aimp|foobar|spotify|网易云音乐|netease\s*cloud\s*music", "media", new("音乐播放器，支持本地音频和在线音乐。", "Plays local audio and streams music."), "music", "音乐", "播放器");
+        Add(@"腾讯视频|qqlive|爱奇艺|bilibili|vlc|potplayer|\bmpv\b", "media", new("视频播放器，支持常见视频格式和在线播放。", "Plays common video formats and online streams."), "视频", "播放器", "video");
+        Add(@"microsoft\s*office|\bwinword\b|\bexcel\b|\bpowerpnt\b|\bonenote\b|\boutlook\b", "office", new("微软 Office 办公套件，处理文档、表格、演示和邮件。", "Microsoft's office suite for documents, spreadsheets, presentations, and email."), "office", "word", "excel", "ppt");
+        Add(@"\bword\b", "office", new("Microsoft Word 文档编辑软件，用于写作和排版。", "Microsoft's word processor for writing and formatting documents."), "word", "doc", "文档");
+        Add(@"\bexcel\b", "office", new("Microsoft Excel 电子表格软件，用于数据计算与分析。", "Microsoft's spreadsheet tool for calculations and data analysis."), "excel", "表格", "数据");
+        Add(@"\bpowerpoint\b|\bppt\b", "office", new("Microsoft PowerPoint 演示文稿软件，用于制作幻灯片。", "Microsoft's presentation tool for creating slides."), "ppt", "幻灯片", "演示");
+        Add(@"\bonenote\b", "office", new("微软 OneNote 笔记软件，支持多设备同步和手写。", "Microsoft's note-taking app with handwriting and device sync."), "onenote", "笔记", "note");
+        Add(@"\boutlook\b", "office", new("微软邮件与日历客户端。", "Microsoft's email and calendar client."), "outlook", "邮件", "mail");
+        Add(@"wps\s*pdf", "office", new("WPS PDF 阅读、编辑与格式转换工具。", "Reads, edits, and converts PDFs in WPS."), "pdf", "wps");
+        Add(@"wps\s*文字|\bwps\b", "office", new("WPS Office 办公套件，处理文字、表格、演示和 PDF。", "An office suite for documents, spreadsheets, presentations, and PDFs."), "wps", "office", "办公");
+        Add(@"pdf", "office", new("PDF 阅读、编辑或格式转换工具。", "Reads, edits, or converts PDFs."), "pdf", "文档");
+        Add(@"typora", "office", new("简洁的 Markdown 编辑器，支持实时预览和导出。", "A Markdown editor with live preview and export."), "markdown", "md", "写作");
+        Add(@"zotero", "study", new("文献管理与引用工具，收集、整理和引用研究资料。", "Collects, organizes, and cites research sources."), "文献", "引用", "research");
+        Add(@"obsidian|notion|logseq", "office", new("笔记与知识管理工具，支持双向链接和结构化整理。", "Note-taking and knowledge management with linked notes."), "笔记", "note", "知识库");
+        Add(@"anki|多邻国|duolingo|词典|dictionary", "study", new("学习、记忆或语言查询工具。", "Tools for study, memorization, or looking up words."), "学习", "study", "词典");
+        Add(@"steam", "game", new("Steam 游戏平台，购买、下载、管理和启动游戏。", "Buys, downloads, manages, and launches games through Steam."), "steam", "游戏", "game");
+        Add(@"epic\s*games", "game", new("Epic Games 游戏平台与启动器。", "The Epic Games platform and game launcher."), "epic", "游戏", "game");
+        Add(@"洛克王国|rock\s*kingdom", "game", new("腾讯洛克王国系列游戏。", "A game in Tencent's Rock Kingdom series."), "洛克王国", "game");
+        Add(@"dragon\s*ball|sparking|七龙珠", "game", new("《七龙珠 电光炸裂！ZERO》格斗游戏。", "The Dragon Ball: Sparking! Zero fighting game."), "dragon ball", "七龙珠", "game");
+        Add(@"human\s*fall\s*flat|人类一败涂地", "game", new("《人类一败涂地》物理益智合作游戏。", "The physics-based co-op puzzle game Human: Fall Flat."), "human fall flat", "game");
+        Add(@"\bcypher\b", "game", new("Cypher 解谜射击游戏。", "The puzzle shooter Cypher."), "cypher", "game");
+        Add(@"stardew\s*valley|星露谷", "game", new("《星露谷物语》农场经营与生活模拟游戏。", "The farming and life simulation game Stardew Valley."), "stardew", "星露谷", "game");
+        Add(@"\bxbox\b|solitaire|纸牌", "game", new("Xbox 游戏服务或休闲游戏。", "Xbox gaming services or casual games."), "xbox", "game");
+        Add(@"\bvmware\b|virtualbox|hyper-v", "system", new("虚拟机软件，在电脑上运行多个独立操作系统。", "Runs independent operating systems in virtual machines."), "vm", "虚拟机", "virtual machine");
+        Add(@"windows\s*terminal|\bterminal\b|命令提示符|powershell", "system", new("终端与命令行工具，用于执行命令和脚本。", "Runs commands and scripts in a terminal."), "terminal", "shell", "命令行");
+        Add(@"\bcalculator\b|计算器", "system", new("Windows 计算器，支持标准、科学和程序员模式。", "Windows Calculator with standard, scientific, and programmer modes."), "calculator", "计算", "calc");
+        Add(@"\bnotepad\b|记事本", "system", new("Windows 记事本，快速记录和编辑纯文本。", "Windows Notepad for reading and editing plain text."), "notepad", "文本", "txt");
+        Add(@"\bpaint\b|画图", "design", new("Windows 画图，进行简单的图像绘制和编辑。", "Windows Paint for basic drawing and image editing."), "paint", "画图", "绘图");
+        Add(@"截图工具|snipping\s*tool|snipaste", "system", new("屏幕截图与标注工具，快速截取屏幕区域。", "Captures and annotates screenshots or selected screen areas."), "截图", "screenshot", "snip");
+        Add(@"\bphotos\b|照片", "media", new("照片查看与管理应用，支持相册和简单编辑。", "Views and organizes photos and offers basic editing."), "photos", "图片", "相册");
+        Add(@"camera|相机", "media", new("使用摄像头拍照和录像。", "Takes photos and records video with a webcam."), "camera", "相机", "拍照");
+        Add(@"时钟|clock", "system", new("时钟、计时器与专注工具。", "Clock, timers, and focus tools."), "clock", "计时", "timer");
+        Add(@"录音机|sound\s*recorder", "media", new("录制麦克风音频并保存。", "Records and saves audio from a microphone."), "录音", "record", "audio");
+        Add(@"媒体播放器|media\s*player|电影和电视|zune", "media", new("播放本地音乐和视频。", "Plays local music and videos."), "media", "player", "视频");
+        Add(@"地图|maps", "system", new("地图与位置查询应用。", "Displays maps and helps find places."), "maps", "地图", "导航");
+        Add(@"天气|weather", "system", new("天气查询与预报应用。", "Shows current weather and forecasts."), "weather", "天气");
+        Add(@"邮件|\bmail\b|日历|calendar", "office", new("邮件、日历与日程管理应用。", "Manages email, calendars, and schedules."), "mail", "邮件", "calendar");
+        Add(@"待办|to\s*do", "office", new("任务与待办事项管理应用。", "Organizes tasks and to-do lists."), "todo", "待办", "任务");
+        Add(@"便笺|sticky\s*notes", "office", new("便笺记事应用，快速记录临时想法。", "Jots down quick notes on the desktop."), "sticky notes", "便笺", "note");
+        Add(@"手机连接|phone\s*link", "system", new("连接手机与电脑，同步通知、消息和照片。", "Connects a phone to a PC for notifications, messages, and photos."), "phone link", "手机", "连接");
+        Add(@"microsoft\s*store|\bstore\b", "system", new("微软应用商店，安装和更新 Windows 应用。", "Installs and updates Windows apps through Microsoft Store."), "store", "商店", "应用商店");
+        Add(@"放大镜|magnify|讲述人|narrator|语音访问|voice\s*access", "system", new("Windows 辅助功能工具。", "Windows accessibility tools."), "辅助", "accessibility");
+        Add(@"搜狗输入法|sogou.*输入法|\bime\b", "system", new("搜狗拼音输入法，支持中文输入、词库和皮肤。", "Sogou Pinyin input with Chinese dictionaries and skins."), "sogou", "输入法", "ime", "打字");
+        Add(@"pdf编辑转换器|sogou\s*pdf", "office", new("PDF 阅读、编辑与格式转换工具。", "Reads, edits, and converts PDFs."), "pdf", "转换");
+        Add(@"联想智能会议助手|ai\s*meeting", "chat", new("联想智能会议助手，支持会议记录和语音转写。", "Lenovo's meeting assistant for notes and speech transcription."), "lenovo", "会议", "meeting");
+        Add(@"联想智能引擎", "system", new("联想电脑智能优化与系统管理工具。", "Manages and optimizes Lenovo PCs."), "lenovo", "联想", "系统优化");
+        Add(@"\bwps\b", "office", new("WPS Office 办公套件，处理文字、表格、演示和 PDF。", "An office suite for documents, spreadsheets, presentations, and PDFs."), "wps", "office", "办公");
+        Add(@"deepseek", "ai", new("DeepSeek AI 助手，支持对话、写作、编程与知识问答。", "DeepSeek's AI assistant for chat, writing, coding, and questions."), "deepseek", "ai");
+        Add(@"\bclaude\b|chatgpt|\bgemini\b", "ai", new("AI 对话助手，用于问答、写作和内容生成。", "An AI chat assistant for questions, writing, and content generation."), "ai", "chat");
+        Add(@"ai工具箱|ai\s*toolbox", "ai", new("AI 工具聚合入口。", "A collection of AI tools."), "ai", "工具箱");
+        Add(@"utools", "system", new("uTools 效率工具集，通过关键词快速调用插件和功能。", "uTools launches productivity plugins and features by keyword."), "utools", "效率", "工具");
+        Add(@"v2rayn|\bv2ray\b", "network", new("V2Ray 代理客户端，用于网络分流与代理连接。", "A V2Ray proxy client for routing connections."), "v2ray", "代理", "vpn");
+        Add(@"dnsjumper", "network", new("DNS 服务器测速与切换工具。", "Tests and switches DNS servers."), "dns", "网络");
+        Add(@"realvnc|vncviewer|\bvnc\b", "network", new("VNC 远程桌面客户端，连接并控制远程电脑。", "Connects to and controls a remote computer over VNC."), "vnc", "远程", "remote");
+        Add(@"wiztree", "hardware", new("磁盘空间分析工具，快速查看文件夹和文件占用。", "Shows how much disk space files and folders use."), "磁盘", "空间", "disk");
+        Add(@"losslesscut", "media", new("无损视频剪切工具，快速裁剪音视频片段。", "Trims audio and video without re-encoding."), "视频", "剪辑", "video");
+        Add(@"\bqimgv\b", "media", new("轻量级图片查看器，支持快速浏览和缩放。", "A lightweight image viewer for browsing and zooming."), "图片", "看图", "image");
+        Add(@"asn1editor", "dev", new("ASN.1 数据结构编辑与查看工具。", "Views and edits ASN.1 data structures."), "asn1", "开发");
+        Add(@"openssl", "dev", new("OpenSSL 加密库与命令行工具，用于证书和加密操作。", "The OpenSSL library and command-line tools for certificates and cryptography."), "ssl", "证书", "加密");
+        Add(@"\bgeek\b", "system", new("Geek Uninstaller 软件卸载与残留清理工具。", "Geek Uninstaller removes apps and cleans up leftover files."), "卸载", "uninstall", "清理");
+        Add(@"application verifier|app\s*cert\s*kit|\bwindbg\b", "dev", new("Windows 开发、调试与应用程序验证工具。", "Windows tools for development, debugging, and application verification."), "debug", "开发", "windows");
+        Add(@"character\s*map|charmap", "system", new("Windows 字符映射表，查看和复制特殊字符。", "Windows Character Map for finding and copying special characters."), "字符", "char", "unicode");
+        Add(@"dfrgui|defrag", "hardware", new("Windows 磁盘碎片整理与驱动器优化工具。", "Defragments and optimizes Windows drives."), "碎片", "磁盘", "优化");
+        Add(@"iscsi", "network", new("iSCSI 发起程序，连接网络存储设备。", "Connects to network storage using iSCSI."), "iscsi", "存储", "网络");
+        Add(@"live\s*captions", "system", new("Windows 实时字幕辅助功能。", "The Windows Live Captions accessibility feature."), "字幕", "辅助");
+        Add(@"memory\s*diagnostics|mdsched", "hardware", new("Windows 内存诊断工具，检查内存硬件问题。", "Checks system memory for hardware problems."), "内存", "诊断");
+        Add(@"odbc", "dev", new("ODBC 数据源管理器，配置数据库连接。", "Manages ODBC data sources and database connections."), "数据库", "odbc");
+        Add(@"on-screen\s*keyboard|\bosk\b", "system", new("Windows 屏幕键盘辅助工具。", "The Windows On-Screen Keyboard accessibility tool."), "键盘", "辅助");
+        Add(@"registry\s*editor|regedit", "system", new("Windows 注册表编辑器，查看和修改系统配置。", "Views and edits the Windows registry."), "注册表", "regedit");
+        Add(@"resource\s*monitor|perfmon", "system", new("Windows 性能与资源监视工具。", "Monitors Windows performance and resource usage."), "性能", "监视");
+        Add(@"speech\s*recognition", "system", new("Windows 语音识别工具。", "Windows speech recognition."), "语音", "识别");
+        Add(@"system\s*configuration|msconfig", "system", new("Windows 系统配置工具，管理启动项和服务。", "Windows System Configuration for startup settings and services."), "启动", "配置");
+        Add(@"system\s*information|msinfo", "hardware", new("Windows 系统信息查看工具。", "Displays Windows system information."), "系统信息", "硬件");
+        Add(@"task\s*manager", "system", new("Windows 任务管理器，查看进程、性能和启动项。", "Windows Task Manager for processes, performance, and startup apps."), "进程", "任务", "性能");
+        Add(@"hyper-v|vmcreate", "system", new("Windows 虚拟化工具，创建和管理虚拟机。", "Creates and manages virtual machines on Windows."), "虚拟机", "hyper-v");
+        Add(@"\bubuntu\b", "dev", new("Ubuntu Linux 子系统，运行 Linux 开发环境。", "Runs Ubuntu Linux development tools on Windows."), "wsl", "linux", "ubuntu");
+        Add(@"dolby\s*atmos", "media", new("杜比全景声音频增强应用。", "Enhances audio with Dolby Atmos."), "音效", "dolby", "音频");
+        Add(@"lenovo\s*hotkeys|smart\s*noise", "hardware", new("联想电脑的快捷键、麦克风降噪等硬件功能。", "Lenovo hotkeys, microphone noise reduction, and other hardware features."), "lenovo", "联想", "硬件");
+        Add(@"translucenttb", "system", new("Windows 任务栏透明化美化工具。", "Makes the Windows taskbar transparent."), "任务栏", "美化", "透明");
+        Add(@"windows\s*备份|windows\s*backup", "system", new("Windows 系统备份与还原工具。", "Backs up and restores Windows."), "备份", "还原");
+        Add(@"\bcortana\b|\bfamily\b|\bglance\b|混合现实", "system", new("Windows 系统附带功能应用。", "A feature included with Windows."), "windows", "系统");
+        Add(@"\bjournal\b|whiteboard", "office", new("手写笔记与白板协作应用。", "Handwritten notes and collaborative whiteboards."), "笔记", "白板", "note");
+        Add(@"中国专利|专利认证|专利公告", "study", new("专利查询与知识产权相关应用。", "Patent search and intellectual property tools."), "专利", "知识产权", "查询");
+        Add(@"ecc_sign|ecc\s*sign", "security", new("数字证书与签名相关工具。", "Tools for digital certificates and signing."), "证书", "签名", "security");
+        Add(@"软件索引|soft\s*index|softindex", "system", new("本机软件分类、搜索与快速启动工具。", "Organizes, searches, and launches installed apps."), "软件索引", "softindex", "应用库");
     }
 
-    private static void Add(string pattern, string category, string description, params string[] aliases)
+    private static void Add(string pattern, string category, LocalizedText description, params string[] aliases)
     {
         var regex = new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
         Entries.Add(new Entry(regex, category, description, aliases));
@@ -304,7 +304,7 @@ public static class KnowledgeBase
     }.Select(rule => (rule.Item1, new Regex(rule.Item2, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
         .ToArray();
 
-    public static (string Category, string Description, string[] Aliases) Classify(AppEntry app)
+    public static (string Category, LocalizedText Description, string[] Aliases) Classify(AppEntry app)
     {
         var identity = string.Join("|", app.Name, Path.GetFileName(app.ExePath),
             Path.GetFileName(app.LaunchTarget), app.Publisher);
@@ -337,7 +337,7 @@ public static class KnowledgeBase
             haystack.Contains("epic games\\") ||
             haystack.Contains("\\games\\"))
         {
-            return ("game", "游戏或游戏平台，点击启动即可开始游戏。", new[] { "游戏", "game" });
+            return ("game", CategoryFallback("game"), new[] { "游戏", "game" });
         }
 
         var scores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -421,28 +421,28 @@ public static class KnowledgeBase
 
         if (app.IsStore)
         {
-            return ("system", "Windows 应用商店应用。", Array.Empty<string>());
+            return ("system", new("Windows 应用商店应用。", "A Microsoft Store app."), Array.Empty<string>());
         }
 
-        return ("other", "本机安装的应用程序。", Array.Empty<string>());
+        return ("other", CategoryFallback("other"), Array.Empty<string>());
     }
 
-    public static string CategoryFallback(string category) => category switch
+    public static LocalizedText CategoryFallback(string category) => category switch
     {
-        "dev" => "开发编程相关工具，用于编写、调试或管理项目。",
-        "ai" => "AI 工具，可用于对话、内容生成或智能辅助。",
-        "design" => "设计与创意工具，用于图像、视频或 3D 创作。",
-        "office" => "办公与文档工具，用于写作、表格、演示或 PDF。",
-        "media" => "影音媒体工具，用于播放、录制或管理音视频。",
-        "game" => "游戏或游戏平台，点击启动即可开始游戏。",
-        "network" => "网络相关工具，用于浏览、连接、代理或诊断。",
-        "chat" => "通讯与协作工具，用于聊天、会议或团队沟通。",
-        "cloud" => "网盘或下载工具，用于文件存储、同步与传输。",
-        "system" => "系统工具，用于文件、磁盘、桌面或系统维护。",
-        "security" => "安全与隐私工具，用于加密、密码或安全防护。",
-        "study" => "学习与科研工具，用于阅读、词典、笔记或文献。",
-        "hardware" => "硬件工具，用于检测、驱动、分区或性能监控。",
-        _ => "本机安装的应用程序。",
+        "dev" => new("开发编程相关工具，用于编写、调试或管理项目。", "Tools for coding, debugging, or managing development projects."),
+        "ai" => new("AI 工具，可用于对话、内容生成或智能辅助。", "AI tools for chat, content generation, or assistance."),
+        "design" => new("设计与创意工具，用于图像、视频或 3D 创作。", "Creative tools for images, video, or 3D design."),
+        "office" => new("办公与文档工具，用于写作、表格、演示或 PDF。", "Productivity tools for documents, spreadsheets, presentations, or PDFs."),
+        "media" => new("影音媒体工具，用于播放、录制或管理音视频。", "Tools for playing, recording, or organizing audio and video."),
+        "game" => new("游戏或游戏平台，点击启动即可开始游戏。", "A game or game launcher."),
+        "network" => new("网络相关工具，用于浏览、连接、代理或诊断。", "Tools for browsing, connecting, routing, or diagnosing networks."),
+        "chat" => new("通讯与协作工具，用于聊天、会议或团队沟通。", "Tools for messaging, meetings, or team collaboration."),
+        "cloud" => new("网盘或下载工具，用于文件存储、同步与传输。", "Tools for storing, syncing, downloading, or transferring files."),
+        "system" => new("系统工具，用于文件、磁盘、桌面或系统维护。", "Tools for maintaining Windows, files, storage, or the desktop."),
+        "security" => new("安全与隐私工具，用于加密、密码或安全防护。", "Tools for encryption, passwords, privacy, or protection."),
+        "study" => new("学习与科研工具，用于阅读、词典、笔记或文献。", "Tools for learning, reading, taking notes, or researching."),
+        "hardware" => new("硬件工具，用于检测、驱动、分区或性能监控。", "Tools for hardware diagnostics, drivers, storage, or monitoring."),
+        _ => new("本机安装的应用程序。", "An app installed on this PC."),
     };
 
     public static (string Pinyin, string Initials) ToPinyin(string text)

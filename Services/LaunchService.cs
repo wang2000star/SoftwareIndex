@@ -4,7 +4,7 @@ using SoftIndex.Models;
 
 namespace SoftIndex.Services;
 
-public sealed record LaunchResult(bool Ok, string Message, string? Warning = null);
+public sealed record LaunchResult(bool Ok, LocalizedText Message, LocalizedText? Warning = null);
 
 public static class LaunchService
 {
@@ -21,24 +21,24 @@ public static class LaunchService
                     UseShellExecute = true,
                 };
                 Process.Start(psi);
-                return new LaunchResult(true, $"正在启动 {app.Name}");
+                return new LaunchResult(true, new($"正在启动 {app.Name}", $"Launching {app.Name}"));
             }
 
             if (app.LaunchKind.Equals("steam", StringComparison.OrdinalIgnoreCase))
             {
                 Process.Start(new ProcessStartInfo(app.LaunchTarget) { UseShellExecute = true });
-                return new LaunchResult(true, $"正在启动 {app.Name}");
+                return new LaunchResult(true, new($"正在启动 {app.Name}", $"Launching {app.Name}"));
             }
 
             if (app.LaunchKind.Equals("shell", StringComparison.OrdinalIgnoreCase))
             {
                 Process.Start(new ProcessStartInfo(app.LaunchTarget) { UseShellExecute = true });
-                return new LaunchResult(true, $"正在启动 {app.Name}");
+                return new LaunchResult(true, new($"正在启动 {app.Name}", $"Launching {app.Name}"));
             }
 
             if (!PathUtil.FileExists(app.LaunchTarget))
             {
-                return new LaunchResult(false, "找不到程序文件，它可能已经被卸载或移动。");
+                return new LaunchResult(false, new("找不到程序文件，它可能已经被卸载或移动。", "The app file could not be found. It may have been uninstalled or moved."));
             }
 
             var working = PathUtil.DirectoryExists(app.WorkingDirectory)
@@ -52,19 +52,19 @@ public static class LaunchService
                 UseShellExecute = true,
             };
             Process.Start(startInfo);
-            return new LaunchResult(true, $"正在启动 {app.Name}");
+            return new LaunchResult(true, new($"正在启动 {app.Name}", $"Launching {app.Name}"));
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
-            return new LaunchResult(false, "已取消管理员授权，应用没有启动。");
+            return new LaunchResult(false, new("已取消管理员授权，应用没有启动。", "Administrator approval was canceled. The app did not start."));
         }
         catch (Win32Exception ex)
         {
-            return new LaunchResult(false, $"启动失败：{ex.Message}");
+            return new LaunchResult(false, new($"启动失败：{ex.Message}", $"Could not launch the app: {ex.Message}"));
         }
         catch (Exception ex)
         {
-            return new LaunchResult(false, $"启动失败：{ex.Message}");
+            return new LaunchResult(false, new($"启动失败：{ex.Message}", $"Could not launch the app: {ex.Message}"));
         }
     }
 
@@ -80,7 +80,7 @@ public static class LaunchService
                     Arguments = $"\"{app.FolderPath}\"",
                     UseShellExecute = true,
                 });
-                return new LaunchResult(true, "已打开安装目录");
+                return new LaunchResult(true, new("已打开安装目录", "Opened the installation folder."));
             }
 
             if (PathUtil.FileExists(app.ExePath))
@@ -91,7 +91,7 @@ public static class LaunchService
                     Arguments = $"/select,\"{app.ExePath}\"",
                     UseShellExecute = true,
                 });
-                return new LaunchResult(true, "已在资源管理器中定位程序");
+                return new LaunchResult(true, new("已在资源管理器中定位程序", "Located the app in File Explorer."));
             }
 
             if (PathUtil.DirectoryExists(app.InstallPath))
@@ -102,14 +102,14 @@ public static class LaunchService
                     Arguments = $"\"{app.InstallPath}\"",
                     UseShellExecute = true,
                 });
-                return new LaunchResult(true, "已打开安装目录");
+                return new LaunchResult(true, new("已打开安装目录", "Opened the installation folder."));
             }
 
-            return new LaunchResult(false, "该应用由 Microsoft Store 管理，安装目录受系统保护，无法直接打开。");
+            return new LaunchResult(false, new("该应用由 Microsoft Store 管理，安装目录受系统保护，无法直接打开。", "Windows protects the installation folder for this Microsoft Store app."));
         }
         catch (Exception ex)
         {
-            return new LaunchResult(false, $"无法打开目录：{ex.Message}");
+            return new LaunchResult(false, new($"无法打开目录：{ex.Message}", $"Could not open the folder: {ex.Message}"));
         }
     }
 }

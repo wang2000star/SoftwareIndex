@@ -14,9 +14,9 @@
 
 [Setup]
 AppId={#MyAppId}
-AppName={#MyAppName}
+AppName={cm:AppShortcutName}
 AppVersion={#MyAppVersion}
-AppVerName={#MyAppName} {#MyAppVersion}
+AppVerName={cm:AppShortcutName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 VersionInfoVersion={#MyAppFileVersion}
 VersionInfoProductTextVersion={#MyAppVersion}
@@ -47,6 +47,13 @@ AppMutex=SoftIndex.SingleInstance.7F2A
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[CustomMessages]
+chinesesimplified.AppShortcutName=软件索引
+english.AppShortcutName=SoftwareIndex
+chinesesimplified.WebView2Missing=未检测到 Microsoft Edge WebView2 Runtime。%n软件索引的界面需要这个系统组件。%n%n是否现在打开微软官方下载页面？
+english.WebView2Missing=Microsoft Edge WebView2 Runtime was not found.%nSoftwareIndex needs it to display its interface.%n%nOpen Microsoft's download page now?
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: checkedonce
@@ -55,11 +62,11 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Excludes: "*.xml,*.pdb,portable.flag,data\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\{cm:AppShortcutName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
+Name: "{autodesktop}\{cm:AppShortcutName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{cm:AppShortcutName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const
@@ -80,9 +87,7 @@ var
 begin
   if (CurStep = ssPostInstall) and (not IsWebView2Installed) then
   begin
-    if SuppressibleMsgBox('未检测到 Microsoft Edge WebView2 Runtime。' + #13#10 +
-              '软件索引的界面需要这个系统组件，Windows 11 通常已自带。' + #13#10#13#10 +
-              '是否现在打开微软官方下载页面？', mbConfirmation, MB_YESNO, IDNO) = IDYES then
+    if SuppressibleMsgBox(CustomMessage('WebView2Missing'), mbConfirmation, MB_YESNO, IDNO) = IDYES then
       ShellExec('open', 'https://go.microsoft.com/fwlink/p/?LinkId=2124703', '', '',
         SW_SHOWNORMAL, ewNoWait, ErrorCode);
   end;

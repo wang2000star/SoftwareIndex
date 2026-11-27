@@ -36,6 +36,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        UpdateWindowLanguage();
+        LoadingMessage.Text = Text("正在准备本机应用库…", "Preparing your app library…");
 
         var logoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "app.png");
         if (File.Exists(logoPath))
@@ -48,6 +50,11 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) => await InitializeWebViewAsync();
     }
+
+    private string Text(string chinese, string english) =>
+        _repository.Language == "en-US" ? english : chinese;
+
+    private void UpdateWindowLanguage() => Title = LoadingTitle.Text = Text("软件索引", "SoftwareIndex");
 
     private async Task InitializeWebViewAsync()
     {
@@ -73,7 +80,7 @@ public partial class MainWindow : Window
             var webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
             if (!Directory.Exists(webRoot))
             {
-                throw new DirectoryNotFoundException("找不到界面资源目录：" + webRoot);
+                throw new DirectoryNotFoundException(Text("找不到界面资源目录：", "UI files were not found at ") + webRoot);
             }
 
             WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
@@ -103,8 +110,9 @@ public partial class MainWindow : Window
         {
             LoadingLayer.Visibility = Visibility.Collapsed;
             MessageBox.Show(
-                "无法启动界面组件。\n\n请确认电脑已安装 Microsoft Edge WebView2 Runtime。\n\n" + ex.Message,
-                "软件索引", MessageBoxButton.OK, MessageBoxImage.Error);
+                Text("无法启动界面组件。\n\n请确认电脑已安装 Microsoft Edge WebView2 Runtime。\n\n",
+                    "The interface could not start.\n\nMake sure Microsoft Edge WebView2 Runtime is installed.\n\n") + ex.Message,
+                Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -121,7 +129,7 @@ public partial class MainWindow : Window
         if (!e.IsSuccess || !IsTrustedUiPage(WebView.CoreWebView2.Source))
         {
             LoadingLayer.Visibility = Visibility.Collapsed;
-            MessageBox.Show("界面加载失败，请重新启动软件索引。", "软件索引",
+            MessageBox.Show(Text("界面加载失败，请重新启动软件索引。", "The interface did not load. Restart SoftwareIndex."), Title,
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -169,10 +177,21 @@ public partial class MainWindow : Window
                     HandleSetCategory(GetString(root, "id"), GetString(root, "category"));
                     break;
 
+                case "setLanguage":
+                    var saved = _repository.SetLanguage(GetString(root, "language"));
+                    UpdateWindowLanguage();
+                    SendState();
+                    if (!saved)
+                    {
+                        Post(new { type = "toast", error = true,
+                            message = Text("无法保存语言设置。", "Could not save the language preference.") });
+                    }
+                    break;
+
                 case "rescan":
                     if (_scanInProgress)
                     {
-                        Post(new { type = "toast", message = "正在扫描，请稍等片刻。" });
+                        Post(new { type = "toast", message = Text("正在扫描，请稍等片刻。", "A scan is already running.") });
                     }
                     else
                     {
@@ -192,11 +211,11 @@ public partial class MainWindow : Window
                     try
                     {
                         Clipboard.SetText(GetString(root, "text"));
-                        Post(new { type = "toast", message = "已复制到剪贴板" });
+                        Post(new { type = "toast", message = Text("已复制到剪贴板", "Copied to the clipboard.") });
                     }
                     catch
                     {
-                        Post(new { type = "toast", message = "复制失败" });
+                        Post(new { type = "toast", message = Text("复制失败", "Could not copy to the clipboard.") });
                     }
                     break;
             }
@@ -214,8 +233,8 @@ public partial class MainWindow : Window
         {
             type = "launchResult",
             ok = result.Ok,
-            message = result.Message,
-            warning = result.Warning,
+            message = result.Message.For(_repository.Language),
+            warning = result.Warning?.For(_repository.Language),
             id,
             recent = _repository.Settings.Recent,
         });
@@ -224,7 +243,7 @@ public partial class MainWindow : Window
     private void HandleOpenFolder(string id)
     {
         var result = _repository.OpenFolder(id);
-        Post(new { type = "folderResult", ok = result.Ok, message = result.Message, id });
+        Post(new { type = "folderResult", ok = result.Ok, message = result.Message.For(_repository.Language), id });
     }
 
     private void HandleFavorite(string id, bool favorite)
@@ -235,7 +254,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            Post(new { type = "toast", error = true, message = "未能保存收藏。请检查设置文件后重试。" });
+            Post(new { type = "toast", error = true, message = Text("未能保存收藏。请检查设置文件后重试。", "Could not save favorites. Check the settings file and retry.") });
         }
     }
 
@@ -254,7 +273,7 @@ public partial class MainWindow : Window
         else
         {
             SendState();
-            Post(new { type = "toast", error = true, message = "未能保存分类。请检查设置文件后重试。" });
+            Post(new { type = "toast", error = true, message = Text("未能保存分类。请检查设置文件后重试。", "Could not save the category. Check the settings file and retry.") });
         }
     }
 
@@ -422,7 +441,7 @@ public partial class MainWindow : Window
     {
         if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited && !_closing)
         {
-            Post(new { type = "toast", message = "界面进程已退出，请重新打开软件索引。" });
+            Post(new { type = "toast", message = Text("界面进程已退出，请重新打开软件索引。", "The interface process closed. Reopen SoftwareIndex.") });
         }
     }
 

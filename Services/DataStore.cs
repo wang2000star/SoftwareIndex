@@ -41,7 +41,8 @@ public sealed class DataStore
     public string WebViewDataDirectory { get; }
     public string CachePath { get; }
     public string SettingsPath { get; }
-    public string? SettingsLoadWarning { get; private set; }
+    public LocalizedText? SettingsWarning { get; private set; }
+    public string? SettingsLoadWarning => SettingsWarning?.Chinese;
 
     public CacheDocument? LoadCache()
     {
@@ -75,19 +76,19 @@ public sealed class DataStore
             try
             {
                 var recovered = ReadSettings(SettingsPath + ".bak");
-                SettingsLoadWarning = "设置文件已损坏，已读取上次备份。";
+                SettingsWarning = new("设置文件已损坏，已读取上次备份。", "The settings file is damaged. The last backup was loaded.");
                 return recovered;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                SettingsLoadWarning = "设置文件已损坏。保存新设置时会备份原文件。";
+                SettingsWarning = new("设置文件已损坏。保存新设置时会备份原文件。", "The settings file is damaged. A copy will be kept when you save new settings.");
                 return new AppSettings();
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _settingsReadBlocked = true;
-            SettingsLoadWarning = "无法读取设置文件。请检查文件权限或占用情况，再重启软件。";
+            SettingsWarning = new("无法读取设置文件。请检查文件权限或占用情况，再重启软件。", "The settings file could not be read. Check its permissions and whether it is in use, then restart SoftwareIndex.");
             return new AppSettings();
         }
     }
@@ -108,7 +109,7 @@ public sealed class DataStore
         }
 
         _preserveUnreadableSettings = false;
-        SettingsLoadWarning = null;
+        SettingsWarning = null;
         return true;
     }
 
@@ -127,6 +128,7 @@ public sealed class DataStore
         {
             settings.Sort = "name";
         }
+        if (!AppLanguage.IsPreference(settings.Language)) settings.Language = "system";
         return settings;
     }
 

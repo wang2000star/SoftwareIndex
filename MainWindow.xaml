@@ -27,9 +27,9 @@
                         Background="#171A23" BorderBrush="#2A2D3A" BorderThickness="1">
                     <Image x:Name="LogoImage" Width="64" Height="64" Stretch="Uniform" />
                 </Border>
-                <TextBlock Text="软件索引" Foreground="#F4F6FB" FontSize="24" FontWeight="SemiBold"
+                <TextBlock x:Name="LoadingTitle" Foreground="#F4F6FB" FontSize="24" FontWeight="SemiBold"
                            HorizontalAlignment="Center" Margin="0,22,0,6" />
-                <TextBlock Text="正在准备本机应用库…" Foreground="#8B94A7" FontSize="13"
+                <TextBlock x:Name="LoadingMessage" Foreground="#8B94A7" FontSize="13"
                            HorizontalAlignment="Center" />
             </StackPanel>
         </Border>

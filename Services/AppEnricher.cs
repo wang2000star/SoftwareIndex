@@ -46,7 +46,8 @@ public static class AppEnricher
 
         var (category, description, knowledgeAliases) = KnowledgeBase.Classify(app);
         app.Category = CategoryCatalog.Exists(category) ? category : "other";
-        app.Description = description;
+        app.Description = description.Chinese;
+        app.EnglishDescription = description.English;
 
         var aliases = new List<string>();
         aliases.AddRange(app.Aliases);
@@ -71,7 +72,7 @@ public static class AppEnricher
         {
             app.Description = ContainsChinese(app.FileDescription) && app.FileDescription.Length <= 60
                 ? app.FileDescription
-                : KnowledgeBase.CategoryFallback(app.Category);
+                : KnowledgeBase.CategoryFallback(app.Category).Chinese;
         }
 
         if (app.Description.Length > 120)
@@ -79,33 +80,28 @@ public static class AppEnricher
             app.Description = app.Description[..118] + "…";
         }
 
-        var categoryName = CategoryCatalog.Get(app.Category).Name;
-        app.SearchText = string.Join(" ",
-            app.Name,
-            string.Join(" ", app.Aliases),
-            app.Publisher,
-            app.Version,
-            categoryName,
-            app.Description,
-            app.InstallPath,
-            app.ProductName,
-            app.FileDescription).Trim();
+        RecalculateSearch(app);
+    }
 
-        (app.Pinyin, app.Initials) = KnowledgeBase.ToPinyin(app.Name);
-        app.SearchKey = KnowledgeBase.NormalizeForSearch(
-            app.SearchText + " " + app.Pinyin + " " + app.Initials);
+    public static void EnsureEnglishDescription(AppEntry app)
+    {
+        if (!string.IsNullOrWhiteSpace(app.EnglishDescription)) return;
+        app.EnglishDescription = KnowledgeBase.Classify(app).Description.English;
+        RecalculateSearch(app);
     }
 
     public static void RecalculateSearch(AppEntry app)
     {
-        var categoryName = CategoryCatalog.Get(app.Category).Name;
+        var category = CategoryCatalog.Get(app.Category);
         app.SearchText = string.Join(" ",
             app.Name,
             string.Join(" ", app.Aliases),
             app.Publisher,
             app.Version,
-            categoryName,
+            category.Name,
+            category.EnglishName,
             app.Description,
+            app.EnglishDescription,
             app.InstallPath,
             app.ProductName,
             app.FileDescription).Trim();

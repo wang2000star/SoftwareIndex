@@ -1,0 +1,52 @@
+# SoftwareIndex
+
+[简体中文](README.md)
+
+Organize, search, and launch the apps installed on your Windows PC. SoftwareIndex groups apps by purpose and keeps your index and preferences on your device.
+
+[Download site](https://softwareindex.wfz521.com/en/) · [GitHub releases](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [Changelog](CHANGELOG.md)
+
+If you like SoftwareIndex, please give the project a star.
+
+## Features
+
+- Indexes installed programs, Start menu shortcuts, and Microsoft Store apps.
+- Groups apps by purpose and shows descriptions, icons, publishers, and versions.
+- Searches Chinese and English names, keywords, pinyin, and pinyin initials.
+- Launches apps and opens their installation folders when available.
+- Saves favorites, recently launched apps, and manual categories locally.
+- Supports English and Simplified Chinese. Use **Language** in the toolbar to switch, or leave it set to **Use Windows language**.
+
+## Install
+
+| Download | How to use it | Data location |
+| --- | --- | --- |
+| Windows installer (`.exe`) | Run setup, then open SoftwareIndex from Start. Run a newer installer to upgrade. | `%LOCALAPPDATA%\SoftIndex` |
+| Portable edition (`.zip`) | Extract everything to a writable folder and run `软件索引.exe`. | The `data` folder beside the executable |
+
+Move the entire portable folder to carry your settings and favorites to another PC. To verify a download, compare the output of `Get-FileHash -Algorithm SHA256 <file>` with `SHA256SUMS.txt`.
+
+SoftwareIndex needs Windows 11 x64 or a supported Windows 10 x64 release (build 17763 or newer), plus [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section). The .NET runtime is included.
+
+## Find and organize apps
+
+Press **Ctrl+K** to focus search. Try an app name such as “Chrome,” a keyword such as “screenshot,” or pinyin such as `weixin`. While searching, press **Enter** to open the first result's details or **Esc** to clear the query.
+
+To move an app to another category, open its details and choose a category. Select **Automatic** to restore automatic classification. Language changes use the same favorites, history, and category settings.
+
+## Build from source
+
+Install the .NET 10 SDK and PowerShell 7. Building the installer also requires Inno Setup 6.7 or later.
+
+```powershell
+dotnet run --project SoftwareIndex.csproj
+pwsh -File build.ps1
+```
+
+The EXE installer, portable ZIP, and checksum file go in `dist`. To build only the portable edition, pass `-SkipInstaller`.
+
+Pass `-IncludeMsix` to also build an MSIX. This requires MakeAppx and MakePri from the Windows SDK. For a Partner Center submission, pass the three manifest values from **Product identity** as `-MsixIdentityName`, `-MsixPublisher`, and `-MsixPublisherDisplayName`. The Store signs the submitted package after certification. [Privacy policy](https://softwareindex.wfz521.com/en/privacy.html)
+
+## License
+
+[MIT](LICENSE). See [third-party notices](THIRD-PARTY-NOTICES.md) for bundled dependencies.

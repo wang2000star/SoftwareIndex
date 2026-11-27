@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using SoftIndex.Models;
 using SoftIndex.Services;
 using Xunit;
@@ -8,6 +9,31 @@ namespace SoftIndex.Tests;
 public sealed class SettingsTests : IDisposable
 {
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("SoftIndex.Settings-");
+
+    [Fact]
+    public void LanguageChangesPreserveExistingSettingsAndTranslateCachedApps()
+    {
+        var store = new DataStore(_directory.FullName);
+        var settings = new AppSettings { Favorites = { ["chrome"] = true }, CategoryOverrides = { ["chrome"] = "office" } };
+        Assert.True(store.SaveSettings(settings));
+        Assert.True(store.SaveCache(new CacheDocument
+        {
+            Apps = [new AppEntry { Id = "chrome", Name = "Google Chrome", Description = "网页浏览器", Category = "network" }],
+            Sources = new ScanSources(),
+        }));
+        var repository = new AppRepository(store, _ => [], _ => Task.FromResult(new InventoryResult([], [])));
+        Assert.Contains("browser", Assert.Single(repository.Apps).EnglishDescription);
+        Assert.Equal("zh-CN", AppLanguage.Resolve("system", CultureInfo.GetCultureInfo("zh-TW")));
+        Assert.Equal("en-US", AppLanguage.Resolve("system", CultureInfo.GetCultureInfo("en-GB")));
+        Assert.True(repository.SetLanguage("en-US"));
+        Assert.Equal("en-US", repository.Language);
+        Assert.False(repository.SetLanguage("invalid"));
+        Assert.True(repository.ToggleFavorite("chrome", true));
+        var saved = store.LoadSettings();
+        Assert.Equal("en-US", saved.Language);
+        Assert.True(saved.Favorites["chrome"]);
+        Assert.Equal("office", saved.CategoryOverrides["chrome"]);
+    }
 
     [Fact]
     public void FailedSaveLeavesPreviousSettingsAndCategoryInPlace()

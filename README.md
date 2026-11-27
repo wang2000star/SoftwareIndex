@@ -1,6 +1,8 @@
 # 软件索引 · SoftwareIndex
 
-把 Windows 上安装的软件整理成一张清晰的可视化地图：自动分类、显示中文功能说明和图标，并支持搜索、启动和打开安装目录。
+[English](README.en.md)
+
+自动按用途整理 Windows 上安装的软件，显示功能说明和图标，并支持搜索、启动和打开安装目录。
 
 [下载网页](https://softwareindex.wfz521.com/) · [GitHub 发布页](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [版本记录](CHANGELOG.md)
 
@@ -10,13 +12,14 @@
 
 ## 为什么做这个
 
-Windows 里经常装了很多软件，中英文名称混杂，想找某个工具时却想不起名字。软件索引会扫描本机软件，按用途分类，并为每个应用补上中文功能说明。即使只记得“截图”“微信”或拼音首字母，也能快速找到。
+Windows 里经常装了很多软件，中英文名称混杂，想找某个工具时却想不起名字。软件索引会扫描本机软件，按用途分类，并补上功能说明。即使只记得“截图”“微信”或拼音首字母，也能快速找到。
 
 ## 功能
 
 - 自动扫描注册表卸载记录、开始菜单快捷方式和 Microsoft Store 应用
 - 按开发编程、AI 工具、设计创作、办公文档、影音媒体、游戏娱乐、网络工具、通讯社交、下载网盘、系统工具、安全防护、学习教育、硬件工具分类
-- 显示名称、中文功能说明、图标、发布者和版本
+- 显示名称、功能说明、图标、发布者和版本
+- 简体中文和英文界面，默认跟随 Windows，可用顶部的「界面语言」切换
 - 搜索支持中文、英文、拼音全拼和拼音首字母
 - 点击卡片查看详情，点击「启动应用」直接运行
 - 点击「打开目录」进入安装目录，或在资源管理器中定位程序
@@ -83,6 +86,7 @@ Windows 里经常装了很多软件，中英文名称混杂，想找某个工具
 - .NET 10 SDK
 - PowerShell 7
 - Inno Setup 6.7+（仅构建安装版时需要；非商业用途免费）
+- Windows SDK 的 MakeAppx 和 MakePri（仅构建 MSIX 时需要）
 - Windows 10/11
 
 ~~~powershell
@@ -104,6 +108,12 @@ pwsh -File build.ps1
 ~~~powershell
 pwsh -File build.ps1 -SkipInstaller
 ~~~
+
+### 构建 Microsoft Store MSIX
+
+运行 `pwsh -File build.ps1 -IncludeMsix` 可以在安装版、便携版之外生成带有独立开发身份的 `-local-test.msix`，用于本机测试。
+
+准备提交商店时，从 Partner Center 的「产品标识」页复制 `Package/Identity/Name`、`Package/Identity/Publisher` 和 `Package/Properties/PublisherDisplayName`，分别传给 `-MsixIdentityName`、`-MsixPublisher` 和 `-MsixPublisherDisplayName`。打包脚本生成 `-unsigned.msix` 供提交审核，Microsoft Store 在发布时签名。商店登记所用的隐私说明见 [软件索引隐私说明](https://softwareindex.wfz521.com/privacy.html)。
 
 ## 项目结构
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <data name="AppDisplayName" xml:space="preserve"><value>软件索引</value></data>
+  <data name="AppDescription" xml:space="preserve"><value>按用途整理、搜索和启动 Windows 上安装的软件</value></data>
+</root>

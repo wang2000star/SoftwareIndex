@@ -1,6 +1,6 @@
 namespace SoftIndex.Models;
 
-public sealed record ScanProgress(string Phase, string Message, int Percent);
+public sealed record ScanProgress(string Phase, LocalizedText Message, int Percent);
 
 public sealed class CacheDocument
 {
