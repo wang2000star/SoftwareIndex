@@ -1,6 +1,9 @@
 #define MyAppName "软件索引"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #error MyAppVersion must be provided by build.ps1
+#endif
+#ifndef MyAppFileVersion
+  #error MyAppFileVersion must be provided by build.ps1
 #endif
 #define MyAppPublisher "SoftIndex"
 #define MyAppExeName "软件索引.exe"
@@ -15,7 +18,8 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion={#MyAppFileVersion}
+VersionInfoProductTextVersion={#MyAppVersion}
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} 安装程序
 VersionInfoProductName={#MyAppName}
@@ -28,7 +32,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0.17763
 OutputDir=..\dist
-OutputBaseFilename=软件索引-{#MyAppVersion}-安装版
+OutputBaseFilename=SoftwareIndex-{#MyAppVersion}-win-x64-setup
 SetupIconFile=..\Assets\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 LicenseFile=..\LICENSE
@@ -76,9 +80,9 @@ var
 begin
   if (CurStep = ssPostInstall) and (not IsWebView2Installed) then
   begin
-    if MsgBox('未检测到 Microsoft Edge WebView2 Runtime。' + #13#10 +
+    if SuppressibleMsgBox('未检测到 Microsoft Edge WebView2 Runtime。' + #13#10 +
               '软件索引的界面需要这个系统组件，Windows 11 通常已自带。' + #13#10#13#10 +
-              '是否现在打开微软官方下载页面？', mbConfirmation, MB_YESNO) = IDYES then
+              '是否现在打开微软官方下载页面？', mbConfirmation, MB_YESNO, IDNO) = IDYES then
       ShellExec('open', 'https://go.microsoft.com/fwlink/p/?LinkId=2124703', '', '',
         SW_SHOWNORMAL, ewNoWait, ErrorCode);
   end;

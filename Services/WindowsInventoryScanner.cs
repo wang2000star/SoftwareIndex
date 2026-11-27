@@ -5,164 +5,140 @@ using SoftIndex.Models;
 
 namespace SoftIndex.Services;
 
-public sealed class InventoryResult
-{
-    public List<ShortcutInfo> Shortcuts { get; } = new();
-    public List<StartAppInfo> StartApps { get; } = new();
-}
+public sealed record InventoryResult(List<ShortcutInfo>? Shortcuts, List<StartAppInfo>? StartApps);
 
 public static class WindowsInventoryScanner
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private const string Script = """
-$ErrorActionPreference='SilentlyContinue'
-$ProgressPreference='SilentlyContinue'
-[Console]::OutputEncoding=[Text.Encoding]::UTF8
-$sh = New-Object -ComObject WScript.Shell
-$roots = @("$env:ProgramData\Microsoft\Windows\Start Menu\Programs", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs")
-$shortcuts = @()
-foreach($root in $roots){
-  if(Test-Path -LiteralPath $root){
-    Get-ChildItem -LiteralPath $root -Filter *.lnk -Recurse -File | ForEach-Object {
-      try {
-        $s=$sh.CreateShortcut($_.FullName)
-        $shortcuts += [pscustomobject]@{ name=$_.BaseName; target=[string]$s.TargetPath; arguments=[string]$s.Arguments; workingDirectory=[string]$s.WorkingDirectory; iconLocation=[string]$s.IconLocation; path=$_.FullName }
-      } catch {}
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$shortcuts = $null
+$startApps = $null
+try {
+  $shell = New-Object -ComObject WScript.Shell
+  $roots = @([Environment]::GetFolderPath('CommonPrograms'), [Environment]::GetFolderPath('Programs'))
+  $shortcuts = @(foreach ($root in $roots) {
+    if ($root -and (Test-Path -LiteralPath $root -PathType Container)) {
+      Get-ChildItem -LiteralPath $root -Filter *.lnk -Recurse -File | ForEach-Object {
+        try {
+          $shortcut = $shell.CreateShortcut($_.FullName)
+          [pscustomobject]@{
+            name = $_.BaseName
+            targetPath = [string]$shortcut.TargetPath
+            arguments = [string]$shortcut.Arguments
+            workingDirectory = [string]$shortcut.WorkingDirectory
+            iconLocation = [string]$shortcut.IconLocation
+            shortcutPath = $_.FullName
+          }
+        } catch {
+          # One unreadable shortcut should not hide all shortcuts in the Start menu.
+        }
+      }
     }
-  }
-}
-$startApps = @(Get-StartApps | ForEach-Object { [pscustomobject]@{name=[string]$_.Name; aumid=[string]$_.AppID} })
-[pscustomobject]@{ shortcuts=$shortcuts; startApps=$startApps } | ConvertTo-Json -Depth 5 -Compress
+  })
+} catch {}
+try {
+  $startApps = @(Get-StartApps | ForEach-Object {
+    [pscustomobject]@{ name = [string]$_.Name; aumid = [string]$_.AppID; isUwp = $_.AppID -like '*!*' }
+  })
+} catch {}
+[pscustomobject]@{ shortcuts = $shortcuts; startApps = $startApps } | ConvertTo-Json -Depth 5 -Compress
 """;
 
-    public static InventoryResult Scan()
+    public static async Task<InventoryResult> ScanAsync(CancellationToken cancellationToken)
     {
-        var result = new InventoryResult();
-        var json = RunPowerShell();
-        if (string.IsNullOrWhiteSpace(json))
+        cancellationToken.ThrowIfCancellationRequested();
+        var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "WindowsPowerShell", "v1.0", "powershell.exe");
+        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(Script));
+        var startInfo = new ProcessStartInfo
         {
-            return result;
+            FileName = powershell,
+            Arguments = "-NoLogo -NoProfile -NonInteractive -EncodedCommand " + encoded,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+
+        try
+        {
+            using var process = Process.Start(startInfo);
+            if (process is null)
+            {
+                return new InventoryResult(null, null);
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var error = process.StandardError.ReadToEndAsync(timeout.Token);
+            try
+            {
+                await Task.WhenAll(process.WaitForExitAsync(timeout.Token), output, error).ConfigureAwait(false);
+                return process.ExitCode == 0
+                    ? ParseOutput(await output.ConfigureAwait(false))
+                    : new InventoryResult(null, null);
+            }
+            catch (OperationCanceledException)
+            {
+                try { process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) { }
+                catch (System.ComponentModel.Win32Exception) { }
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            // Windows PowerShell could not be started or its output could not be read.
         }
 
+        return new InventoryResult(null, null);
+    }
+
+    internal static InventoryResult ParseOutput(string json)
+    {
         try
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-
-            if (root.TryGetProperty("shortcuts", out var shortcuts))
+            if (root.ValueKind == JsonValueKind.Object)
             {
-                foreach (var item in EnumerateArray(shortcuts))
-                {
-                    result.Shortcuts.Add(new ShortcutInfo
-                    {
-                        Name = GetString(item, "name"),
-                        TargetPath = GetString(item, "target"),
-                        Arguments = GetString(item, "arguments"),
-                        WorkingDirectory = GetString(item, "workingDirectory"),
-                        IconLocation = GetString(item, "iconLocation"),
-                        ShortcutPath = GetString(item, "path"),
-                    });
-                }
-            }
-
-            if (root.TryGetProperty("startApps", out var startApps))
-            {
-                foreach (var item in EnumerateArray(startApps))
-                {
-                    var aumid = GetString(item, "aumid");
-                    result.StartApps.Add(new StartAppInfo
-                    {
-                        Name = GetString(item, "name"),
-                        Aumid = aumid,
-                        IsUwp = aumid.Contains('!'),
-                    });
-                }
+                return new InventoryResult(
+                    ReadItems<ShortcutInfo>(root, "shortcuts", item =>
+                        item.Name is not null && item.TargetPath is not null),
+                    ReadItems<StartAppInfo>(root, "startApps", item =>
+                        item.Name is not null && !string.IsNullOrWhiteSpace(item.Aumid)));
             }
         }
-        catch
+        catch (JsonException)
         {
-            // If PowerShell returned malformed JSON, allow the registry scan to carry on.
+            // A corrupt response cannot be used as a snapshot of either source.
         }
 
-        return result;
+        return new InventoryResult(null, null);
     }
 
-    private static IEnumerable<JsonElement> EnumerateArray(JsonElement element)
+    private static List<T>? ReadItems<T>(JsonElement root, string property, Func<T, bool> isValid) where T : class
     {
-        if (element.ValueKind == JsonValueKind.Array)
+        if (!root.TryGetProperty(property, out var value) || value.ValueKind != JsonValueKind.Array)
         {
-            foreach (var item in element.EnumerateArray())
-            {
-                yield return item;
-            }
-        }
-        else if (element.ValueKind == JsonValueKind.Object)
-        {
-            yield return element;
-        }
-    }
-
-    private static string GetString(JsonElement element, string name)
-    {
-        if (!element.TryGetProperty(name, out var value))
-        {
-            return "";
+            return null;
         }
 
-        return value.ValueKind switch
-        {
-            JsonValueKind.String => value.GetString() ?? "",
-            JsonValueKind.Number => value.ToString(),
-            _ => "",
-        };
-    }
-
-    private static string RunPowerShell()
-    {
         try
         {
-            var powershell = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.System),
-                "WindowsPowerShell", "v1.0", "powershell.exe");
-            if (!File.Exists(powershell))
-            {
-                powershell = "powershell.exe";
-            }
-
-            var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(Script));
-            var psi = new ProcessStartInfo
-            {
-                FileName = powershell,
-                Arguments = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            };
-
-            using var process = Process.Start(psi);
-            if (process is null)
-            {
-                return "";
-            }
-
-            var outputTask = process.StandardOutput.ReadToEndAsync();
-            var errorTask = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(30000))
-            {
-                try { process.Kill(entireProcessTree: true); } catch { }
-                return "";
-            }
-
-            var output = outputTask.GetAwaiter().GetResult();
-            _ = errorTask.GetAwaiter().GetResult();
-            return process.ExitCode == 0 ? output.Trim() : "";
+            var items = value.Deserialize<List<T>>(JsonOptions);
+            return items is not null && items.All(item => item is not null && isValid(item)) ? items : null;
         }
-        catch
+        catch (JsonException)
         {
-            return "";
+            return null;
         }
     }
 }

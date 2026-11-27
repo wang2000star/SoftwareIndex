@@ -19,11 +19,15 @@
 4. 提交前运行：
 
 ~~~powershell
-dotnet build SoftwareIndex.csproj -c Release
-pwsh -File build.ps1 -Version 1.0.0 -SkipInstaller
+dotnet test SoftwareIndex.sln -c Release
+node --check wwwroot/app.js
+pwsh -File build.ps1 -SkipInstaller
+pwsh -File scripts/test-release.ps1 -Version 1.0.1
 ~~~
 
 5. 在 PR 描述中说明改动内容、验证方式和可能的兼容性影响。
+
+在干净的 Windows 测试环境中可用 `-TestInstaller -PreviousInstaller <旧版安装包路径>` 验证安装、覆盖升级和卸载。发布工作流会先校验并运行两种产物，再用相同版本的 CHANGELOG 条目发布附件。
 
 ## 代码风格
 

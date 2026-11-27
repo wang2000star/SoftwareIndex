@@ -5,28 +5,40 @@ namespace SoftIndex.Services;
 
 public sealed class AppRepository
 {
-    private readonly DataStore _store = new();
-    private readonly object _sync = new();
+    private readonly DataStore _store;
+    private readonly Func<CancellationToken, List<RegistryAppInfo>?> _scanRegistry;
+    private readonly Func<CancellationToken, Task<InventoryResult>> _scanInventory;
+    private ScanSources? _sources;
 
-    public AppRepository()
+    public AppRepository() : this(new DataStore(), RegistryScanner.Scan, WindowsInventoryScanner.ScanAsync)
     {
+    }
+
+    internal AppRepository(DataStore store, Func<CancellationToken, List<RegistryAppInfo>?> scanRegistry,
+        Func<CancellationToken, Task<InventoryResult>> scanInventory)
+    {
+        _store = store;
+        _scanRegistry = scanRegistry;
+        _scanInventory = scanInventory;
+
         Settings = _store.LoadSettings();
         var cache = _store.LoadCache();
         if (cache is not null)
         {
-            Apps = cache.Apps ?? new List<AppEntry>();
+            Apps = (cache.Apps ?? []).Where(app => app is not null).ToList();
             CachedAt = cache.ScannedAt;
+            _sources = cache.Sources;
         }
 
         foreach (var app in Apps)
         {
-            app.Aliases ??= new List<string>();
-            if (string.IsNullOrWhiteSpace(app.Id))
+            app.Aliases ??= [];
+            if (_sources is null)
             {
-                app.Id = AppIdentity.CreateId(app);
+                // Version 1.0.0 wrote category overrides into the cache as well as settings.
+                AppEnricher.Enrich(app);
             }
             ApplyCategoryOverride(app);
-            AppEnricher.RecalculateSearch(app);
         }
     }
 
@@ -39,8 +51,11 @@ public sealed class AppRepository
     public string IconsDirectory => _store.IconsDirectory;
     public string WebViewDataDirectory => _store.WebViewDataDirectory;
     public bool IsPortable => _store.IsPortable;
-    public string AppVersion =>
-        Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
+    public static string AppVersion =>
+        typeof(AppRepository).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion.Split('+', 2)[0]
+        ?? typeof(AppRepository).Assembly.GetName().Version?.ToString(3)
+        ?? "未知";
 
     public async Task RefreshAsync(IProgress<ScanProgress>? progress, CancellationToken cancellationToken)
     {
@@ -55,38 +70,63 @@ public sealed class AppRepository
         try
         {
             progress?.Report(new ScanProgress("registry", "正在读取已安装软件…", 5));
-            var registry = await Task.Run(RegistryScanner.Scan, cancellationToken);
+            var registry = await Task.Run(() => _scanRegistry(cancellationToken), cancellationToken);
 
             progress?.Report(new ScanProgress("startmenu", "正在整理开始菜单与商店应用…", 26));
-            var inventory = await Task.Run(WindowsInventoryScanner.Scan, cancellationToken);
+            var inventory = await _scanInventory(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var missing = new List<string>();
+            if (registry is null) missing.Add("注册表");
+            if (inventory.Shortcuts is null) missing.Add("开始菜单");
+            if (inventory.StartApps is null) missing.Add("商店应用");
+
+            if (missing.Count > 0)
+            {
+                LastError = $"本次扫描未完成（{string.Join("、", missing)}）。";
+                if (_sources is not null || Apps.Count > 0)
+                {
+                    LastError += "已保留可用的上次结果。";
+                }
+                // Older releases saved only the merged index. Keep it until a complete scan can replace it.
+                if (missing.Count == 3 || (_sources is null && Apps.Count > 0))
+                {
+                    return;
+                }
+            }
+
+            var sources = new ScanSources
+            {
+                Registry = registry ?? _sources?.Registry,
+                Shortcuts = inventory.Shortcuts ?? _sources?.Shortcuts,
+                StartApps = inventory.StartApps ?? _sources?.StartApps,
+            };
 
             progress?.Report(new ScanProgress("merge", "正在合并重复项目并分类…", 48));
-            var merged = await Task.Run(() => AppMerger.Merge(registry, inventory), cancellationToken);
-
-            foreach (var app in merged)
-            {
-                ApplyCategoryOverride(app);
-            }
+            var merged = await Task.Run(() => AppMerger.Merge(sources), cancellationToken);
 
             progress?.Report(new ScanProgress("icons", "正在提取应用图标…", 58));
             await Task.Run(() =>
                 IconService.EnsureIcons(merged, _store.IconsDirectory, progress, cancellationToken),
                 cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
 
-            lock (_sync)
+            var scannedAt = missing.Count == 0 ? DateTime.Now : CachedAt;
+            if (!_store.SaveCache(new CacheDocument { ScannedAt = scannedAt, Apps = merged, Sources = sources }))
             {
-                Apps = merged;
-                CachedAt = DateTime.Now;
-                _store.SaveCache(new CacheDocument
-                {
-                    Version = 1,
-                    ScannedAt = CachedAt.Value,
-                    Apps = Apps,
-                });
-                _store.SaveSettings(Settings);
+                LastError = LastError is null ? "扫描结果未能保存，下次启动将重新扫描。" :
+                    LastError + " 本次结果未能保存。";
             }
 
-            progress?.Report(new ScanProgress("done", "整理完成", 100));
+            // Apply the latest overrides after awaiting icon extraction. The saved index keeps automatic categories.
+            foreach (var app in merged)
+            {
+                ApplyCategoryOverride(app);
+            }
+
+            _sources = sources;
+            Apps = merged;
+            CachedAt = scannedAt;
         }
         catch (OperationCanceledException)
         {
@@ -116,9 +156,9 @@ public sealed class AppRepository
         }
 
         var result = LaunchService.Launch(app);
-        if (result.Ok)
+        if (result.Ok && !RecordRecent(app.Id))
         {
-            RecordRecent(app.Id);
+            return result with { Warning = "应用已启动，但未能保存最近使用记录。" };
         }
         return result;
     }
@@ -131,64 +171,87 @@ public sealed class AppRepository
             : LaunchService.OpenFolder(app);
     }
 
-    public void RecordRecent(string id)
+    private bool RecordRecent(string id)
     {
-        Settings.Recent.RemoveAll(r => r.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-        Settings.Recent.Insert(0, new RecentApp { Id = id, UsedAt = DateTime.UtcNow });
-        if (Settings.Recent.Count > 24)
-        {
-            Settings.Recent.RemoveRange(24, Settings.Recent.Count - 24);
-        }
-        _store.SaveSettings(Settings);
+        var next = CopySettings();
+        next.Recent.RemoveAll(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        next.Recent.Insert(0, new RecentApp { Id = id, UsedAt = DateTime.UtcNow });
+        next.Recent = next.Recent.Take(24).ToList();
+        return TrySaveSettings(next);
     }
 
     public bool ToggleFavorite(string id, bool favorite)
     {
+        if (Find(id) is null)
+        {
+            return false;
+        }
+
+        var next = CopySettings();
         if (favorite)
         {
-            Settings.Favorites[id] = true;
+            next.Favorites[id] = true;
         }
         else
         {
-            Settings.Favorites.Remove(id);
+            next.Favorites.Remove(id);
         }
-        _store.SaveSettings(Settings);
-        return favorite;
+        return TrySaveSettings(next);
     }
 
     public AppEntry? SetCategory(string id, string category)
     {
         var app = Find(id);
-        if (app is null)
+        var useAutomaticCategory = string.IsNullOrWhiteSpace(category) ||
+            category.Equals("auto", StringComparison.OrdinalIgnoreCase);
+        if (app is null || (!useAutomaticCategory && !CategoryCatalog.Exists(category)))
         {
             return null;
         }
 
-        if (category.Equals("auto", StringComparison.OrdinalIgnoreCase) ||
-            string.IsNullOrWhiteSpace(category))
+        var next = CopySettings();
+        if (useAutomaticCategory)
         {
-            Settings.CategoryOverrides.Remove(id);
-            AppEnricher.Enrich(app);
-        }
-        else if (CategoryCatalog.Exists(category))
-        {
-            Settings.CategoryOverrides[id] = category;
-            app.Category = category;
-            AppEnricher.RecalculateSearch(app);
+            next.CategoryOverrides.Remove(id);
         }
         else
         {
+            next.CategoryOverrides[id] = category;
+        }
+
+        if (!TrySaveSettings(next))
+        {
             return null;
         }
 
-        _store.SaveSettings(Settings);
-        _store.SaveCache(new CacheDocument
+        if (useAutomaticCategory)
         {
-            Version = 1,
-            ScannedAt = CachedAt ?? DateTime.Now,
-            Apps = Apps,
-        });
+            AppEnricher.Enrich(app);
+        }
+        else
+        {
+            ApplyCategoryOverride(app);
+        }
         return app;
+    }
+
+    private AppSettings CopySettings() => new()
+    {
+        Favorites = new Dictionary<string, bool>(Settings.Favorites, StringComparer.OrdinalIgnoreCase),
+        CategoryOverrides = new Dictionary<string, string>(Settings.CategoryOverrides, StringComparer.OrdinalIgnoreCase),
+        Recent = new List<RecentApp>(Settings.Recent),
+        Sort = Settings.Sort,
+    };
+
+    private bool TrySaveSettings(AppSettings settings)
+    {
+        if (!_store.SaveSettings(settings))
+        {
+            return false;
+        }
+
+        Settings = settings;
+        return true;
     }
 
     public object BuildState()
@@ -201,6 +264,7 @@ public sealed class AppRepository
             scanning = IsScanning,
             cachedAt = CachedAt,
             error = LastError,
+            settingsWarning = _store.SettingsLoadWarning,
             appVersion = AppVersion,
             dataPath = DataPath,
             portable = IsPortable,

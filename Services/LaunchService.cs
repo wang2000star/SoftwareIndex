@@ -4,7 +4,7 @@ using SoftIndex.Models;
 
 namespace SoftIndex.Services;
 
-public sealed record LaunchResult(bool Ok, string Message);
+public sealed record LaunchResult(bool Ok, string Message, string? Warning = null);
 
 public static class LaunchService
 {

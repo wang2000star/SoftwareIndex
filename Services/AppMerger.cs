@@ -9,12 +9,12 @@ public static class AppMerger
         @"(command\s*prompt|命令提示符|powershell|native\s*tools|cross\s*tools|developer\s*command|git\s*bash|git\s*cmd|anaconda\s*prompt|visual\s*studio\s*installer|maintenance\s*tool|install\s*release|uninstall|卸载)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
-    public static List<AppEntry> Merge(RegistryScanResult registry, InventoryResult inventory)
+    public static List<AppEntry> Merge(ScanSources sources)
     {
         var apps = new List<AppEntry>();
         var byKey = new Dictionary<string, AppEntry>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var shortcut in inventory.Shortcuts)
+        foreach (var shortcut in sources.Shortcuts ?? [])
         {
             var app = CreateFromShortcut(shortcut);
             if (app is null)
@@ -35,7 +35,8 @@ public static class AppMerger
             apps.Add(app);
         }
 
-        foreach (var info in registry.Launchable)
+        var registry = sources.Registry ?? [];
+        foreach (var info in registry.Where(info => PathUtil.FileExists(info.LaunchTarget)))
         {
             var key = AppIdentity.Key(new AppEntry
             {
@@ -54,8 +55,7 @@ public static class AppMerger
             apps.Add(app);
         }
 
-        AddPackagedAliasesAndUwp(apps, byKey, registry, inventory);
-        Deduplicate(apps);
+        AddPackagedApps(apps, byKey, registry, sources.StartApps ?? []);
 
         foreach (var app in apps)
         {
@@ -106,9 +106,12 @@ public static class AppMerger
             icon = target;
         }
 
+        var (productName, fileDescription, _) = PathUtil.GetVersionInfo(target);
         var app = new AppEntry
         {
             Name = name,
+            ProductName = productName,
+            FileDescription = fileDescription,
             LaunchTarget = target,
             LaunchKind = "exe",
             Arguments = shortcut.Arguments ?? "",
@@ -226,57 +229,27 @@ public static class AppMerger
             : app.Source + "+registry";
     }
 
-    private static void AddPackagedAliasesAndUwp(List<AppEntry> apps, Dictionary<string, AppEntry> byKey,
-        RegistryScanResult registry, InventoryResult inventory)
+    private static void AddPackagedApps(List<AppEntry> apps, Dictionary<string, AppEntry> byKey,
+        List<RegistryAppInfo> registry, List<StartAppInfo> startApps)
     {
-        var existingNames = new HashSet<string>(
-            apps.Select(a => NameCleaner.NormalizeName(a.Name)).Where(n => n.Length > 0),
-            StringComparer.OrdinalIgnoreCase);
-
-        var unresolvedByName = registry.All
+        var unresolvedByName = registry
             .Where(r => string.IsNullOrWhiteSpace(r.LaunchTarget) || !PathUtil.FileExists(r.LaunchTarget))
             .GroupBy(r => NameCleaner.NormalizeName(r.Name), StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+            .Where(group => group.Key.Length > 0 && group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single(), StringComparer.OrdinalIgnoreCase);
 
-        foreach (var start in inventory.StartApps)
+        foreach (var start in startApps)
         {
-            if (JunkFilter.IsJunkUwp(start.Name) ||
-                string.IsNullOrWhiteSpace(start.Aumid))
+            if (JunkFilter.IsJunkUwp(start.Name) || string.IsNullOrWhiteSpace(start.Aumid))
             {
                 continue;
             }
 
             var isUwp = start.IsUwp;
             RegistryAppInfo? registryInfo = null;
-            if (!isUwp)
+            if (!isUwp && (!JunkFilter.IsLikelyPackagedAlias(start.Aumid) ||
+                !unresolvedByName.TryGetValue(NameCleaner.NormalizeName(start.Name), out registryInfo)))
             {
-                if (!JunkFilter.IsLikelyPackagedAlias(start.Aumid))
-                {
-                    continue;
-                }
-
-                var normalized = NameCleaner.NormalizeName(start.Name);
-                if (!unresolvedByName.TryGetValue(normalized, out registryInfo))
-                {
-                    // Packaged aliases are only added when they rescue an app that
-                    // otherwise has no launch target; everything else is a duplicate.
-                    continue;
-                }
-            }
-
-            var normalizedName = NameCleaner.NormalizeName(start.Name);
-            if (existingNames.Contains(normalizedName))
-            {
-                if (registryInfo is not null)
-                {
-                    var existing = apps.FirstOrDefault(a =>
-                        NameCleaner.NormalizeName(a.Name).Equals(normalizedName, StringComparison.OrdinalIgnoreCase));
-                    if (existing is not null)
-                    {
-                        existing.IconSource = ChooseIconSource(existing.IconSource,
-                            registryInfo.IconSource, existing.LaunchTarget);
-                    }
-                }
                 continue;
             }
 
@@ -305,66 +278,17 @@ public static class AppMerger
             {
                 app.Aliases.Add(registryInfo.Name);
             }
-            if (string.IsNullOrWhiteSpace(app.FolderPath))
+            var key = AppIdentity.Key(app);
+            if (byKey.TryGetValue(key, out var duplicate))
             {
-                app.FolderPath = "";
+                duplicate.Aliases.Add(start.Name);
+                continue;
             }
 
             app.Id = AppIdentity.CreateId(app);
+            byKey.Add(key, app);
             apps.Add(app);
-            byKey[AppIdentity.Key(app)] = app;
-            existingNames.Add(normalizedName);
         }
-    }
-
-    private static void Deduplicate(List<AppEntry> apps)
-    {
-        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = apps.Count - 1; i >= 0; i--)
-        {
-            var app = apps[i];
-            var key = AppIdentity.Key(app);
-            if (!seenIds.Add(app.Id) || !seenKeys.Add(key))
-            {
-                apps.RemoveAt(i);
-            }
-        }
-
-        // The same program can appear both as a Start menu shortcut and as an
-        // uninstall record (Chrome and Edge are common examples). Keep the copy
-        // with the most useful metadata.
-        var byName = apps
-            .GroupBy(a => NameCleaner.NormalizeName(a.Name), StringComparer.OrdinalIgnoreCase)
-            .Where(g => g.Key.Length > 0 && g.Count() > 1)
-            .ToList();
-
-        foreach (var group in byName)
-        {
-            var keep = group
-                .OrderByDescending(MetadataScore)
-                .ThenByDescending(a => a.Source.Contains("registry", StringComparison.OrdinalIgnoreCase))
-                .First();
-            foreach (var app in group)
-            {
-                if (!ReferenceEquals(app, keep))
-                {
-                    apps.Remove(app);
-                }
-            }
-        }
-    }
-
-    private static int MetadataScore(AppEntry app)
-    {
-        var score = 0;
-        if (!string.IsNullOrWhiteSpace(app.Publisher)) score += 3;
-        if (!string.IsNullOrWhiteSpace(app.Version)) score += 3;
-        if (!string.IsNullOrWhiteSpace(app.InstallPath)) score += 2;
-        if (!string.IsNullOrWhiteSpace(app.FolderPath)) score += 1;
-        if (!string.IsNullOrWhiteSpace(app.IconSource)) score += 1;
-        if (app.Source.Contains("registry", StringComparison.OrdinalIgnoreCase)) score += 2;
-        return score;
     }
 
     private static string BestName(string current, string candidate)

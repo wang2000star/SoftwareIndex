@@ -2,6 +2,10 @@
 
 把 Windows 上安装的软件整理成一张清晰的可视化地图：自动分类、显示中文功能说明和图标，并支持搜索、启动和打开安装目录。
 
+[下载最新版](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [版本记录](CHANGELOG.md)
+
+如果你喜欢软件索引，欢迎在 [GitHub 上留下一颗 ⭐ Star](https://github.com/wang2000star/SoftwareIndex)。谢谢你的支持！
+
 ![软件索引界面](docs/preview.png)
 
 ## 为什么做这个
@@ -25,10 +29,12 @@ Windows 里经常装了很多软件，中英文名称混杂，想找某个工具
 
 | 版本 | 适合场景 | 数据位置 |
 | --- | --- | --- |
-| 安装版 软件索引-版本-安装版.exe | 长期在固定电脑使用，自动创建桌面和开始菜单快捷方式 | %LOCALAPPDATA%\SoftIndex |
-| 便携版 软件索引-版本-便携版.zip | 解压即用、放 U 盘或移动硬盘，不写系统目录 | 程序旁边的 data 文件夹 |
+| 安装版 SoftwareIndex-版本-win-x64-setup.exe | 长期在固定电脑使用，自动创建桌面和开始菜单快捷方式 | %LOCALAPPDATA%\SoftIndex |
+| 便携版 SoftwareIndex-版本-win-x64-portable.zip | 解压即用、放 U 盘或移动硬盘，不写系统目录 | 程序旁边的 data 文件夹 |
 
-便携版请**完整解压压缩包后再运行**，不要直接在压缩包里双击。把整个文件夹一起移动，收藏、设置和缓存也会跟着走。
+便携版请**完整解压到可写目录**后再运行。把整个文件夹一起移动，收藏、设置和缓存也会跟着走。
+
+要核对文件是否完整，在下载目录中运行 `Get-FileHash -Algorithm SHA256 <下载的文件>`，将输出和 Release 附件 `SHA256SUMS.txt` 中对应的值比较。
 
 ## 快速开始
 
@@ -45,6 +51,12 @@ Windows 里经常装了很多软件，中英文名称混杂，想找某个工具
 2. 双击 软件索引.exe。
 3. 首次运行会在程序旁边创建 data 文件夹。
 
+## 调整分类
+
+打开应用卡片的详情，在分类菜单中选一个分类。设置保存在本机，重新扫描会沿用。选「自动判断」可以恢复自动分类。
+
+自动分类会结合本地知识库和软件元数据。用途明确的软件可以通过程序描述归类，例如「音频编辑器」归入影音媒体。软件缺少明确描述时，可通过详情手动补充。
+
 ## 搜索技巧
 
 - 中文名称：微信、截图
@@ -57,18 +69,18 @@ Windows 里经常装了很多软件，中英文名称混杂，想找某个工具
 
 ## 系统要求
 
-- Windows 10 1809 或更高版本 / Windows 11
-- x64 架构（ARM64 设备通常可通过系统兼容层运行）
+- Windows 11 或仍受支持的 Windows 10 版本（最低系统内部版本 17763，例如 Windows 10 Enterprise LTSC 2019）
+- x64 架构。Windows 11 ARM64 可尝试通过系统的 x64 模拟运行
 - Microsoft Edge WebView2 Runtime
   - Windows 11 通常已自带
   - Windows 10 多数随 Edge 安装
-  - 安装版会检测并提示下载；便携版如提示缺失，可从微软官网安装 Evergreen Runtime
+  - 安装版会检测并提示下载；便携版如提示缺失，可安装 [微软 WebView2 Evergreen Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)
 
 ## 从源码构建
 
 需要：
 
-- .NET SDK 9
+- .NET 10 SDK
 - PowerShell 7
 - Inno Setup 6.7+（仅构建安装版时需要；非商业用途免费）
 - Windows 10/11
@@ -78,18 +90,19 @@ Windows 里经常装了很多软件，中英文名称混杂，想找某个工具
 dotnet run --project SoftwareIndex.csproj
 
 # 构建安装版 + 便携版
-pwsh -File build.ps1 -Version 1.0.0
+pwsh -File build.ps1
 ~~~
 
 构建产物位于 dist：
 
-- 软件索引-1.0.0-安装版.exe
-- 软件索引-1.0.0-便携版.zip
+- `SoftwareIndex-版本-win-x64-setup.exe`
+- `SoftwareIndex-版本-win-x64-portable.zip`
+- `SHA256SUMS.txt`
 
 如果本机没有 Inno Setup，可只构建便携版：
 
 ~~~powershell
-pwsh -File build.ps1 -Version 1.0.0 -SkipInstaller
+pwsh -File build.ps1 -SkipInstaller
 ~~~
 
 ## 项目结构

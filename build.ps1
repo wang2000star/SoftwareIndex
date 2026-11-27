@@ -1,18 +1,27 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.0",
+    [string]$Version,
+    [string]$OutputDirectory = "dist",
     [switch]$SkipInstaller
 )
 
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$dist = Join-Path $root "dist"
-$buildId = "$Version-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+$root = $PSScriptRoot
+$project = Join-Path $root "SoftwareIndex.csproj"
+if (-not $Version) {
+    $Version = ([xml](Get-Content -LiteralPath $project -Raw)).Project.PropertyGroup.Version
+}
+if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$') {
+    throw "版本号须使用 X.Y.Z 或 X.Y.Z-preview.1 格式。"
+}
+$fileVersion = (($Version -split '-', 2)[0]) + '.0'
+$dist = [IO.Path]::GetFullPath($OutputDirectory, $root)
+$buildId = "$Version-$([Guid]::NewGuid().ToString('N'))"
 $buildRoot = Join-Path $root "artifacts\$buildId"
 $payload = Join-Path $buildRoot "payload"
 $portable = Join-Path $buildRoot "portable\软件索引"
-$zipPath = Join-Path $dist "软件索引-$Version-便携版.zip"
-$installerPath = Join-Path $dist "软件索引-$Version-安装版.exe"
+$zipPath = Join-Path $dist "SoftwareIndex-$Version-win-x64-portable.zip"
+$installerPath = Join-Path $dist "SoftwareIndex-$Version-win-x64-setup.exe"
 
 if (Get-Process "软件索引", "SoftIndex" -ErrorAction SilentlyContinue) {
     throw "请先退出正在运行的软件索引，再执行打包。"
@@ -21,7 +30,7 @@ if (Get-Process "软件索引", "SoftIndex" -ErrorAction SilentlyContinue) {
 New-Item -ItemType Directory -Force -Path $dist, $payload, $portable | Out-Null
 
 Write-Host "[1/4] 发布自包含单文件程序..."
-dotnet publish (Join-Path $root "SoftwareIndex.csproj") -c Release -r win-x64 --self-contained true `
+dotnet publish $project -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
     -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
     -p:Version=$Version -o $payload -v minimal
@@ -71,21 +80,25 @@ if (-not $SkipInstaller) {
     )
 
     if ($isccCandidates.Count -eq 0) {
-        throw "找不到 Inno Setup 的 ISCC.exe。请安装 Inno Setup 6，或设置 ISCC_PATH。"
+        throw "找不到 Inno Setup 的 ISCC.exe。请安装 Inno Setup 6.7+，或设置 ISCC_PATH。"
     }
 
     $iscc = $isccCandidates[0]
-    & $iscc "/DMyAppVersion=$Version" "/DPayloadDir=$payload" (Join-Path $root "installer\SoftwareIndex.iss")
+    & $iscc "/O$dist" "/DMyAppVersion=$Version" "/DMyAppFileVersion=$fileVersion" "/DPayloadDir=$payload" (Join-Path $root "installer\SoftwareIndex.iss")
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup 编译失败" }
 }
 
-$hashFiles = @($zipPath, $installerPath) | Where-Object { Test-Path $_ }
-$hashFiles | ForEach-Object {
+$packagePaths = @($zipPath)
+if (-not $SkipInstaller) {
+    $packagePaths += $installerPath
+}
+$checksumPath = Join-Path $dist "SHA256SUMS.txt"
+$packagePaths | ForEach-Object {
     $hash = (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower()
     "$hash  $([IO.Path]::GetFileName($_))"
-} | Set-Content -Encoding utf8 (Join-Path $dist "SHA256SUMS.txt")
+} | Set-Content -Encoding utf8 $checksumPath
 
 Write-Host "[4/4] 完成。"
-Get-Item $zipPath, $installerPath, (Join-Path $dist "SHA256SUMS.txt") -ErrorAction SilentlyContinue |
+Get-Item -LiteralPath ($packagePaths + $checksumPath) |
     Select-Object Name, @{n = "大小(MB)"; e = { [math]::Round($_.Length / 1MB, 1) } } |
     Format-Table -AutoSize

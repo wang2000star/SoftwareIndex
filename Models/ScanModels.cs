@@ -5,8 +5,16 @@ public sealed record ScanProgress(string Phase, string Message, int Percent);
 public sealed class CacheDocument
 {
     public int Version { get; set; } = 1;
-    public DateTime ScannedAt { get; set; }
+    public DateTime? ScannedAt { get; set; }
     public List<AppEntry> Apps { get; set; } = new();
+    public ScanSources? Sources { get; set; }
+}
+
+public sealed class ScanSources
+{
+    public List<RegistryAppInfo>? Registry { get; init; }
+    public List<ShortcutInfo>? Shortcuts { get; init; }
+    public List<StartAppInfo>? StartApps { get; init; }
 }
 
 public sealed class RegistryAppInfo
@@ -14,18 +22,14 @@ public sealed class RegistryAppInfo
     public string Name { get; set; } = "";
     public string Publisher { get; set; } = "";
     public string Version { get; set; } = "";
-    public string DisplayIcon { get; set; } = "";
     public string InstallLocation { get; set; } = "";
-    public string UninstallString { get; set; } = "";
     public string InstallDate { get; set; } = "";
     public long SizeBytes { get; set; }
     public string ProductName { get; set; } = "";
     public string FileDescription { get; set; } = "";
-    public string ExePath { get; set; } = "";
     public string LaunchTarget { get; set; } = "";
     public string LaunchKind { get; set; } = "exe";
     public string IconSource { get; set; } = "";
-    public string RegistryKey { get; set; } = "";
     public bool IsGameHint { get; set; }
 }
 

@@ -12,21 +12,26 @@ public sealed class DataStore
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        WriteIndented = false,
     };
 
-    public DataStore()
+    private static readonly Encoding Utf8WithoutBom = new UTF8Encoding(false);
+
+    private bool _settingsReadBlocked;
+    private bool _preserveUnreadableSettings;
+
+    public DataStore() : this(TryPreparePortableRoot())
     {
-        var localRoot = Path.Combine(
+    }
+
+    internal DataStore(string? portableRoot)
+    {
+        RootDirectory = portableRoot ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SoftIndex");
-        var portableRoot = TryPreparePortableRoot();
-        RootDirectory = portableRoot ?? localRoot;
         IsPortable = portableRoot is not null;
         IconsDirectory = Path.Combine(RootDirectory, "icons");
         WebViewDataDirectory = Path.Combine(RootDirectory, "WebView2");
         CachePath = Path.Combine(RootDirectory, "apps.json");
         SettingsPath = Path.Combine(RootDirectory, "settings.json");
-        Directory.CreateDirectory(RootDirectory);
         Directory.CreateDirectory(IconsDirectory);
     }
 
@@ -36,116 +41,152 @@ public sealed class DataStore
     public string WebViewDataDirectory { get; }
     public string CachePath { get; }
     public string SettingsPath { get; }
+    public string? SettingsLoadWarning { get; private set; }
 
     public CacheDocument? LoadCache()
     {
         try
         {
-            if (!File.Exists(CachePath))
-            {
-                return null;
-            }
-
-            var json = File.ReadAllText(CachePath, Encoding.UTF8);
-            var cache = JsonSerializer.Deserialize<CacheDocument>(json, _jsonOptions);
-            if (cache is null || cache.Version != 1)
-            {
-                return null;
-            }
-
-            return cache;
+            var cache = JsonSerializer.Deserialize<CacheDocument>(File.ReadAllText(CachePath), _jsonOptions);
+            return cache?.Version == 1 ? cache : null;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return null;
         }
     }
 
-    public void SaveCache(CacheDocument cache)
-    {
-        WriteAtomic(CachePath, JsonSerializer.Serialize(cache, _jsonOptions));
-    }
+    public bool SaveCache(CacheDocument cache) =>
+        TryWriteAtomic(CachePath, JsonSerializer.Serialize(cache, _jsonOptions));
 
     public AppSettings LoadSettings()
     {
         try
         {
-            if (!File.Exists(SettingsPath))
+            return ReadSettings(SettingsPath);
+        }
+        catch (FileNotFoundException)
+        {
+            return new AppSettings();
+        }
+        catch (JsonException)
+        {
+            _preserveUnreadableSettings = true;
+            try
             {
+                var recovered = ReadSettings(SettingsPath + ".bak");
+                SettingsLoadWarning = "设置文件已损坏，已读取上次备份。";
+                return recovered;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                SettingsLoadWarning = "设置文件已损坏。保存新设置时会备份原文件。";
                 return new AppSettings();
             }
-
-            var json = File.ReadAllText(SettingsPath, Encoding.UTF8);
-            var settings = JsonSerializer.Deserialize<AppSettings>(json, _jsonOptions) ?? new AppSettings();
-            settings.Favorites = new Dictionary<string, bool>(
-                settings.Favorites ?? new Dictionary<string, bool>(), StringComparer.OrdinalIgnoreCase);
-            settings.CategoryOverrides = new Dictionary<string, string>(
-                settings.CategoryOverrides ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
-            settings.Recent ??= new List<RecentApp>();
-            settings.Recent = settings.Recent
-                .Where(r => !string.IsNullOrWhiteSpace(r.Id))
-                .OrderByDescending(r => r.UsedAt)
-                .Take(24)
-                .ToList();
-            if (string.IsNullOrWhiteSpace(settings.Sort))
-            {
-                settings.Sort = "name";
-            }
-            return settings;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _settingsReadBlocked = true;
+            SettingsLoadWarning = "无法读取设置文件。请检查文件权限或占用情况，再重启软件。";
             return new AppSettings();
         }
     }
 
-    public void SaveSettings(AppSettings settings)
+    public bool SaveSettings(AppSettings settings)
     {
-        WriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, _jsonOptions));
+        if (_settingsReadBlocked)
+        {
+            return false;
+        }
+
+        var backup = _preserveUnreadableSettings
+            ? SettingsPath + $".unreadable-{Guid.NewGuid():N}.bak"
+            : SettingsPath + ".bak";
+        if (!TryWriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, _jsonOptions), backup))
+        {
+            return false;
+        }
+
+        _preserveUnreadableSettings = false;
+        SettingsLoadWarning = null;
+        return true;
+    }
+
+    private AppSettings ReadSettings(string path)
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), _jsonOptions)
+            ?? throw new JsonException("The settings document is null.");
+        settings.Favorites = CaseInsensitive(settings.Favorites);
+        settings.CategoryOverrides = CaseInsensitive(settings.CategoryOverrides);
+        settings.Recent = (settings.Recent ?? [])
+            .Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Id))
+            .OrderByDescending(item => item.UsedAt)
+            .Take(24)
+            .ToList();
+        if (string.IsNullOrWhiteSpace(settings.Sort))
+        {
+            settings.Sort = "name";
+        }
+        return settings;
+    }
+
+    private static Dictionary<string, T> CaseInsensitive<T>(Dictionary<string, T>? entries)
+    {
+        var result = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in entries ?? [])
+        {
+            result[key] = value;
+        }
+        return result;
     }
 
     private static string? TryPreparePortableRoot()
     {
+        var baseDirectory = AppContext.BaseDirectory;
+        if (!File.Exists(Path.Combine(baseDirectory, "portable.flag")))
+        {
+            return null;
+        }
+
         try
         {
-            var baseDirectory = AppContext.BaseDirectory;
-            if (!File.Exists(Path.Combine(baseDirectory, "portable.flag")))
-            {
-                return null;
-            }
-
             var candidate = Path.Combine(baseDirectory, "data");
             Directory.CreateDirectory(candidate);
-            var probe = Path.Combine(candidate, ".write-test");
-            File.WriteAllText(probe, "");
-            File.Delete(probe);
+            var probe = Path.Combine(candidate, $".write-test-{Guid.NewGuid():N}");
+            using var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write,
+                FileShare.None, 1, FileOptions.DeleteOnClose);
             return candidate;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // A read-only USB stick or a protected folder falls back to the
-            // normal per-user data directory.
             return null;
         }
     }
 
-    private static void WriteAtomic(string path, string content)
+    private static bool TryWriteAtomic(string path, string content, string? backup = null)
     {
+        var temp = path + $".{Guid.NewGuid():N}.tmp";
         try
         {
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrWhiteSpace(directory))
+            File.WriteAllText(temp, content, Utf8WithoutBom);
+            if (backup is not null && File.Exists(path))
             {
-                Directory.CreateDirectory(directory);
+                File.Replace(temp, path, backup);
             }
-
-            var temp = path + ".tmp";
-            File.WriteAllText(temp, content, new UTF8Encoding(false));
-            File.Move(temp, path, overwrite: true);
+            else
+            {
+                File.Move(temp, path, overwrite: backup is null);
+            }
+            return true;
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Settings and cache are conveniences; launching must still work.
+            return false;
+        }
+        finally
+        {
+            try { File.Delete(temp); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 }

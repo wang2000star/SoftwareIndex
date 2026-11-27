@@ -18,7 +18,7 @@
 
 WebView2 Runtime 本身由 Microsoft Edge 安装或由用户单独安装，不随本项目源码分发。
 
-## .NET 9 / WPF
+## .NET 10 / WPF
 
 - 用途：桌面运行时、窗口和基础类库
 - 项目：https://github.com/dotnet/runtime

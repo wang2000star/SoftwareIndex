@@ -94,6 +94,7 @@
   let hasState = false;
   let firstScanFinished = false;
   let lastErrorShown = "";
+  let lastSettingsWarning = "";
   let drawerCloseTimer = 0;
   let detailClickTimer = 0;
   let toastTimer = 0;
@@ -247,9 +248,15 @@
     renderAll();
 
     if (state.error && state.error !== lastErrorShown) {
-      lastErrorShown = state.error;
       toast(state.error, "error");
     }
+    lastErrorShown = state.error;
+
+    const settingsWarning = next.settingsWarning || "";
+    if (settingsWarning && settingsWarning !== lastSettingsWarning) {
+      toast(settingsWarning, "error");
+    }
+    lastSettingsWarning = settingsWarning;
   }
 
   function renderAll() {
@@ -460,8 +467,7 @@
       const canFolder = Boolean(app.folderPath || app.exePath || app.installPath);
       const letter = escapeHtml(firstChar(app.name));
       const img = iconFile
-        ? '<img src="' + iconFile + '" alt="" loading="lazy" draggable="false" ' +
-          'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'">'
+        ? '<img src="' + iconFile + '" alt="" loading="lazy" draggable="false">'
         : "";
       const letterStyle = iconFile ? "" : "display:grid";
       return (
@@ -549,8 +555,7 @@
       ? "https://icons.softindex.local/" + encodeURIComponent(app.iconFile)
       : "";
     const img = iconFile
-      ? '<img src="' + iconFile + '" alt="" draggable="false" ' +
-        'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'">'
+      ? '<img src="' + iconFile + '" alt="" draggable="false">'
       : "";
     const letterStyle = iconFile ? "" : "display:grid";
     const subline = [app.publisher, app.version ? "v" + app.version : ""]
@@ -567,10 +572,11 @@
     if (!rows.length) rows.push(["路径", "该应用没有公开安装路径", false]);
 
     const canFolder = Boolean(app.folderPath || app.exePath || app.installPath);
-    const options = ['<option value="auto">自动判断</option>']
+    const categoryOverride = state.settings.categoryOverrides[app.id];
+    const options = ['<option value="auto"' + (categoryOverride ? '' : ' selected') + '>自动判断</option>']
       .concat(state.categories.map((category) =>
         '<option value="' + escapeHtml(category.id) + '"' +
-        (category.id === app.category ? " selected" : "") + ">" +
+        (category.id === categoryOverride ? " selected" : "") + ">" +
         escapeHtml(category.name) + "</option>"
       ))
       .join("");
@@ -659,11 +665,13 @@
 
     $("#rescanBtn").classList.toggle("is-scanning", scanning);
     $("#rescanBtn").disabled = scanning;
-    $("#titlebarStatus").textContent = scanning
+    const titlebarStatus = $("#titlebarStatus");
+    titlebarStatus.textContent = scanning
       ? "扫描中 " + Math.round(percent) + "%"
-      : apps
+      : state.error ? "扫描有提示" : apps
         ? "已索引 " + apps + " 个应用"
         : "本机应用库";
+    titlebarStatus.title = state.error || "";
 
     scanStrip.hidden = !(scanning && apps > 0);
     $("#scanMessage").textContent = progress.message || "正在扫描…";
@@ -761,6 +769,8 @@
 
       case "scanStarted":
         state.scanning = true;
+        state.error = null;
+        lastErrorShown = "";
         progress = { percent: 0, message: "正在读取已安装软件…" };
         updateScanUI();
         break;
@@ -776,7 +786,7 @@
 
       case "launchResult": {
         if (msg.ok) {
-          toast(msg.message || "正在启动…", "success");
+          toast(msg.warning || msg.message || "正在启动…", msg.warning ? "error" : "success");
           if (Array.isArray(msg.recent)) {
             state.settings.recent = msg.recent;
             renderSidebar();
@@ -809,6 +819,11 @@
         if (msg.app) {
           const index = state.apps.findIndex((item) => item.id === msg.app.id);
           if (index >= 0) state.apps[index] = normalizeApp(msg.app);
+          if (msg.categoryOverride) {
+            state.settings.categoryOverrides[msg.app.id] = msg.categoryOverride;
+          } else {
+            delete state.settings.categoryOverrides[msg.app.id];
+          }
           renderAll();
           toast("分类已更新", "success");
         }
@@ -832,6 +847,14 @@
   }
 
   function bind() {
+    document.addEventListener("error", (event) => {
+      const image = event.target;
+      const fallback = image instanceof HTMLImageElement ? image.nextElementSibling : null;
+      if (fallback?.classList.contains("icon-letter")) {
+        image.style.display = "none";
+        fallback.style.display = "grid";
+      }
+    }, true);
     mountIcons(document);
 
     document.querySelectorAll("[data-win]").forEach((button) => {

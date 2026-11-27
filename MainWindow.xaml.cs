@@ -17,6 +17,7 @@ public partial class MainWindow : Window
     private const int WmNcLButtonDown = 0xA1;
     private const int HtCaption = 2;
     private const int DwmwaWindowCornerPreference = 33;
+    private const string UiPage = "https://softindex.local/index.html";
 
     private readonly AppRepository _repository = new();
     private readonly JsonSerializerOptions _jsonOptions = new()
@@ -80,12 +81,15 @@ public partial class MainWindow : Window
             WebView.CoreWebView2.SetVirtualHostNameToFolderMapping(
                 "icons.softindex.local", _repository.IconsDirectory, CoreWebView2HostResourceAccessKind.DenyCors);
 
+            WebView.CoreWebView2.NavigationStarting += (_, e) => e.Cancel = !IsTrustedUiPage(e.Uri);
+            WebView.CoreWebView2.FrameNavigationStarting += (_, e) => e.Cancel = true;
             WebView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
             WebView.CoreWebView2.NavigationCompleted += OnNavigationCompleted;
             WebView.CoreWebView2.NewWindowRequested += (_, e) =>
             {
                 e.Handled = true;
-                if (Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) &&
+                if (e.IsUserInitiated && IsTrustedUiPage(WebView.CoreWebView2.Source) &&
+                    Uri.TryCreate(e.Uri, UriKind.Absolute, out var uri) &&
                     (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
                 {
                     Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
@@ -93,7 +97,7 @@ public partial class MainWindow : Window
             };
             WebView.CoreWebView2.ProcessFailed += OnProcessFailed;
 
-            WebView.CoreWebView2.Navigate("https://softindex.local/index.html");
+            WebView.CoreWebView2.Navigate(UiPage);
         }
         catch (Exception ex)
         {
@@ -104,9 +108,17 @@ public partial class MainWindow : Window
         }
     }
 
+    internal static bool IsTrustedUiPage(string? source) =>
+        string.Equals(source, UiPage, StringComparison.Ordinal);
+
     private void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
-        if (!e.IsSuccess)
+        if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
+        {
+            return;
+        }
+
+        if (!e.IsSuccess || !IsTrustedUiPage(WebView.CoreWebView2.Source))
         {
             LoadingLayer.Visibility = Visibility.Collapsed;
             MessageBox.Show("界面加载失败，请重新启动软件索引。", "软件索引",
@@ -122,6 +134,12 @@ public partial class MainWindow : Window
 
     private void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
+        if (!_navigationReady || _closing || !IsTrustedUiPage(e.Source) ||
+            !IsTrustedUiPage(WebView.CoreWebView2.Source))
+        {
+            return;
+        }
+
         try
         {
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
@@ -131,17 +149,6 @@ public partial class MainWindow : Window
             switch (action)
             {
                 case "ready":
-                    if (!_navigationReady)
-                    {
-                        return;
-                    }
-                    SendState();
-                    if (!_scanInProgress)
-                    {
-                        _ = StartScanAsync();
-                    }
-                    break;
-
                 case "getState":
                     SendState();
                     break;
@@ -208,6 +215,7 @@ public partial class MainWindow : Window
             type = "launchResult",
             ok = result.Ok,
             message = result.Message,
+            warning = result.Warning,
             id,
             recent = _repository.Settings.Recent,
         });
@@ -221,14 +229,33 @@ public partial class MainWindow : Window
 
     private void HandleFavorite(string id, bool favorite)
     {
-        var value = _repository.ToggleFavorite(id, favorite);
-        Post(new { type = "favoriteChanged", id, favorite = value });
+        if (_repository.ToggleFavorite(id, favorite))
+        {
+            Post(new { type = "favoriteChanged", id, favorite });
+        }
+        else
+        {
+            Post(new { type = "toast", error = true, message = "未能保存收藏。请检查设置文件后重试。" });
+        }
     }
 
     private void HandleSetCategory(string id, string category)
     {
         var app = _repository.SetCategory(id, category);
-        Post(new { type = "appUpdated", app });
+        if (app is not null)
+        {
+            Post(new
+            {
+                type = "appUpdated",
+                app,
+                categoryOverride = _repository.Settings.CategoryOverrides.GetValueOrDefault(id),
+            });
+        }
+        else
+        {
+            SendState();
+            Post(new { type = "toast", error = true, message = "未能保存分类。请检查设置文件后重试。" });
+        }
     }
 
     private async Task StartScanAsync()
@@ -240,13 +267,13 @@ public partial class MainWindow : Window
 
         _scanInProgress = true;
         Post(new { type = "scanStarted" });
-        var progress = new Progress<ScanProgress>(p => Post(new
+        var progress = new Progress<ScanProgress>(p =>
         {
-            type = "progress",
-            phase = p.Phase,
-            message = p.Message,
-            percent = p.Percent,
-        }));
+            if (_scanInProgress && !_closing)
+            {
+                Post(new { type = "progress", phase = p.Phase, message = p.Message, percent = p.Percent });
+            }
+        });
 
         try
         {
@@ -267,10 +294,6 @@ public partial class MainWindow : Window
         }
 
         SendState();
-        if (!string.IsNullOrWhiteSpace(_repository.LastError))
-        {
-            Post(new { type = "toast", message = _repository.LastError });
-        }
     }
 
     private void SendState()
@@ -286,12 +309,12 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (WebView.CoreWebView2 is null)
+            if (_closing || !IsTrustedUiPage(WebView.CoreWebView2?.Source))
             {
                 return;
             }
             var json = JsonSerializer.Serialize(payload, _jsonOptions);
-            WebView.CoreWebView2.PostWebMessageAsJson(json);
+            WebView.CoreWebView2!.PostWebMessageAsJson(json);
         }
         catch
         {

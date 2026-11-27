@@ -5,12 +5,6 @@ using SoftIndex.Models;
 
 namespace SoftIndex.Services;
 
-public sealed class RegistryScanResult
-{
-    public List<RegistryAppInfo> All { get; } = new();
-    public List<RegistryAppInfo> Launchable { get; } = new();
-}
-
 public static class RegistryScanner
 {
     private static readonly string[] UninstallPaths =
@@ -35,11 +29,11 @@ public static class RegistryScanner
         "install", "crashreport", "crashreports", "dxsetup", "vcredist",
     };
 
-    public static RegistryScanResult Scan()
+    public static List<RegistryAppInfo>? Scan(CancellationToken cancellationToken)
     {
-        var result = new RegistryScanResult();
         var entries = new List<RegistryAppInfo>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var succeeded = true;
 
         foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
         {
@@ -47,37 +41,31 @@ public static class RegistryScanner
             {
                 foreach (var path in UninstallPaths)
                 {
-                    ReadKey(hive, view, path, entries, seen);
+                    succeeded &= ReadKey(hive, view, path, entries, seen, cancellationToken);
                 }
             }
         }
 
-        foreach (var info in entries)
-        {
-            result.All.Add(info);
-            if (!string.IsNullOrWhiteSpace(info.LaunchTarget) && PathUtil.FileExists(info.LaunchTarget))
-            {
-                result.Launchable.Add(info);
-            }
-        }
-
-        return result;
+        return succeeded ? entries : null;
     }
 
-    private static void ReadKey(RegistryHive hive, RegistryView view, string path,
-        List<RegistryAppInfo> entries, HashSet<string> seen)
+    private static bool ReadKey(RegistryHive hive, RegistryView view, string path,
+        List<RegistryAppInfo> entries, HashSet<string> seen, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        var succeeded = true;
         try
         {
             using var baseKey = RegistryKey.OpenBaseKey(hive, view);
             using var uninstall = baseKey.OpenSubKey(path);
             if (uninstall is null)
             {
-                return;
+                return true;
             }
 
             foreach (var subName in uninstall.GetSubKeyNames())
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
                     using var sub = uninstall.OpenSubKey(subName);
@@ -114,11 +102,10 @@ public static class RegistryScanner
                     var version = GetString(sub, "DisplayVersion");
                     var installLocation = PathUtil.Unquote(GetString(sub, "InstallLocation"));
                     var displayIcon = PathUtil.CleanIconPath(GetString(sub, "DisplayIcon"));
-                    var uninstallString = GetString(sub, "UninstallString");
                     var installDate = FormatInstallDate(GetString(sub, "InstallDate"));
                     var estimatedSize = (long)GetInt(sub, "EstimatedSize") * 1024L;
 
-                    var key = $"{displayName}|{installLocation}|{version}".ToLowerInvariant();
+                    var key = $"{subName}|{displayName}|{installLocation}|{version}|{displayIcon}";
                     if (!seen.Add(key))
                     {
                         continue;
@@ -173,34 +160,35 @@ public static class RegistryScanner
                         Name = displayName,
                         Publisher = publisher,
                         Version = version,
-                        DisplayIcon = displayIcon,
                         InstallLocation = installLocation,
-                        UninstallString = uninstallString,
                         InstallDate = installDate,
                         SizeBytes = estimatedSize,
                         ProductName = productName,
                         FileDescription = fileDescription,
-                        ExePath = launchTarget,
                         LaunchTarget = launchTarget,
                         LaunchKind = launchKind,
                         IconSource = iconSource,
-                        RegistryKey = $"{hive}\\{path}\\{subName}",
                         IsGameHint = isGame,
                     };
 
                     entries.Add(info);
                 }
-                catch
+                catch (Exception ex) when (IsRegistryReadError(ex))
                 {
-                    // A single broken uninstall entry must not stop the scan.
+                    succeeded = false;
                 }
             }
         }
-        catch
+        catch (Exception ex) when (IsRegistryReadError(ex))
         {
-            // Registry views can be unavailable or access-denied; continue.
+            return false;
         }
+
+        return succeeded;
     }
+
+    private static bool IsRegistryReadError(Exception error) =>
+        error is IOException or UnauthorizedAccessException or System.Security.SecurityException;
 
     private static string FindMainExecutable(string root, string displayName, string publisher)
     {
@@ -383,30 +371,9 @@ public static class RegistryScanner
         return PathUtil.DirectoryOf(exePath);
     }
 
-    private static string GetString(RegistryKey key, string name)
-    {
-        try
-        {
-            return key.GetValue(name) as string ?? "";
-        }
-        catch
-        {
-            return "";
-        }
-    }
+    private static string GetString(RegistryKey key, string name) => key.GetValue(name) as string ?? "";
 
-    private static int GetInt(RegistryKey key, string name)
-    {
-        try
-        {
-            var value = key.GetValue(name);
-            return value is int i ? i : 0;
-        }
-        catch
-        {
-            return 0;
-        }
-    }
+    private static int GetInt(RegistryKey key, string name) => key.GetValue(name) is int value ? value : 0;
 
     private static string FormatInstallDate(string raw)
     {

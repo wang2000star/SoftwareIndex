@@ -8,11 +8,12 @@ namespace SoftIndex;
 public partial class App : Application
 {
     private Mutex? _singleInstanceMutex;
+    private bool _ownsMutex;
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        _singleInstanceMutex = new Mutex(true, "SoftIndex.SingleInstance.7F2A", out var createdNew);
-        if (!createdNew)
+        _singleInstanceMutex = new Mutex(true, "SoftIndex.SingleInstance.7F2A", out _ownsMutex);
+        if (!_ownsMutex)
         {
             MessageBox.Show("软件索引已经在运行。", "软件索引", MessageBoxButton.OK, MessageBoxImage.Information);
             Shutdown();
@@ -62,7 +63,10 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _singleInstanceMutex?.ReleaseMutex();
+        if (_ownsMutex)
+        {
+            _singleInstanceMutex?.ReleaseMutex();
+        }
         _singleInstanceMutex?.Dispose();
         base.OnExit(e);
     }

@@ -260,19 +260,8 @@ public static class KnowledgeBase
         Entries.Add(new Entry(regex, category, description, aliases));
     }
 
-    public static KnowledgeInfo? Match(AppEntry app, string productName = "", string fileDescription = "")
+    private static KnowledgeInfo? Match(string haystack, string appName)
     {
-        var haystack = string.Join("|",
-            app.Name,
-            app.ExePath,
-            app.LaunchTarget,
-            app.InstallPath,
-            app.Publisher,
-            app.ProductName,
-            app.FileDescription,
-            productName,
-            fileDescription);
-
         foreach (var entry in Entries)
         {
             if (!entry.Regex.IsMatch(haystack))
@@ -281,7 +270,7 @@ public static class KnowledgeBase
             }
 
             var aliases = entry.Aliases.ToList();
-            if (ExtraAliases.TryGetValue(app.Name, out var extra))
+            if (ExtraAliases.TryGetValue(appName, out var extra))
             {
                 aliases.AddRange(extra);
             }
@@ -297,12 +286,49 @@ public static class KnowledgeBase
         return null;
     }
 
+    private static readonly (string Category, Regex Pattern)[] PurposeRules = new (string, string)[]
+    {
+        ("dev", @"\b(?:source code editor|database client|debugger|disassembler)\b|源码编辑器|数据库客户端|反汇编器"),
+        ("ai", @"\b(?:large language model|llm inference|ai image generation)\b|大语言模型|模型推理|人工智能图像生成"),
+        ("design", @"\b(?:video editing|video editor|vector graphics|image editor|3d modeling)\b|视频剪辑|矢量绘图|图像编辑|三维建模"),
+        ("office", @"\b(?:pdf (?:viewer|editor|reader)|word processor|spreadsheet editor)\b|PDF\s*(?:阅读器|编辑器)|电子表格|字处理软件"),
+        ("media", @"\b(?:media player|audio editor|audio player|screen recorder)\b|媒体播放器|音频编辑器|录屏软件"),
+        ("game", @"\b(?:video game launcher|game emulator)\b|游戏启动器|游戏模拟器"),
+        ("network", @"\b(?:network analy[sz]er|packet capture|ssh client|vpn client|remote desktop)\b|网络分析工具|抓包工具|远程桌面"),
+        ("chat", @"\b(?:instant messaging|video conferencing|team messaging)\b|即时通讯|视频会议|团队聊天"),
+        ("cloud", @"\b(?:cloud storage|download manager|bittorrent client)\b|云存储|下载管理器|种子下载"),
+        ("system", @"\b(?:file archiver|file manager|disk cleanup|screenshot tool)\b|文件归档工具|文件管理器|磁盘清理|截图工具"),
+        ("security", @"\b(?:password manager|file encryption|antivirus scanner)\b|密码管理器|文件加密工具|病毒扫描"),
+        ("study", @"\b(?:electronic dictionary|spaced repetition|flashcard app)\b|电子词典|间隔重复|单词卡片"),
+        ("hardware", @"\b(?:hardware monitor(?:ing)?|fan control|firmware updater)\b|硬件监控|风扇调速|固件更新工具"),
+    }.Select(rule => (rule.Item1, new Regex(rule.Item2, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
+        .ToArray();
+
     public static (string Category, string Description, string[] Aliases) Classify(AppEntry app)
     {
-        var info = Match(app);
+        var identity = string.Join("|", app.Name, Path.GetFileName(app.ExePath),
+            Path.GetFileName(app.LaunchTarget), app.Publisher);
+        var info = Match(identity, app.Name);
         if (info is not null)
         {
             return (info.Category, info.Description, info.Aliases);
+        }
+
+        var metadata = string.Join(" ", app.ProductName, app.FileDescription);
+        var purposeMatches = PurposeRules.Where(rule => rule.Pattern.IsMatch(metadata)).Take(2).ToArray();
+        if (purposeMatches.Length == 1)
+        {
+            var category = purposeMatches[0].Category;
+            return (category, CategoryFallback(category), Array.Empty<string>());
+        }
+        if (purposeMatches.Length == 0)
+        {
+            var moreMetadata = string.Join("|", app.ExePath, app.LaunchTarget, app.InstallPath, metadata);
+            info = Match(moreMetadata, app.Name);
+            if (info is not null)
+            {
+                return (info.Category, info.Description, info.Aliases);
+            }
         }
 
         var haystack = string.Join(" ", app.Name, app.ExePath, app.InstallPath, app.Publisher).ToLowerInvariant();

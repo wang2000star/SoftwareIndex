@@ -1,0 +1,116 @@
+using System.IO;
+using SoftIndex.Models;
+using SoftIndex.Services;
+using Xunit;
+
+namespace SoftIndex.Tests;
+
+public sealed class SettingsTests : IDisposable
+{
+    private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("SoftIndex.Settings-");
+
+    [Fact]
+    public void FailedSaveLeavesPreviousSettingsAndCategoryInPlace()
+    {
+        var store = new DataStore(_directory.FullName);
+        Assert.True(store.SaveSettings(new AppSettings()));
+        var app = new AppEntry { Id = "orchid", Name = "Orchid", Category = "other" };
+        Assert.True(store.SaveCache(new CacheDocument { Apps = [app], Sources = new ScanSources() }));
+        var repository = new AppRepository(store, _ => [], _ => Task.FromResult(new InventoryResult([], [])));
+
+        using (File.Open(store.SettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.False(repository.ToggleFavorite(app.Id, true));
+            Assert.Null(repository.SetCategory(app.Id, "office"));
+        }
+
+        Assert.Empty(repository.Settings.Favorites);
+        Assert.Empty(repository.Settings.CategoryOverrides);
+        Assert.Equal("other", repository.Find(app.Id)!.Category);
+        Assert.Empty(store.LoadSettings().Favorites);
+
+        Assert.True(repository.ToggleFavorite(app.Id, true));
+        Assert.Equal("office", repository.SetCategory(app.Id, "office")!.Category);
+        var reopened = new AppRepository(new DataStore(_directory.FullName), _ => [],
+            _ => Task.FromResult(new InventoryResult([], [])));
+        Assert.True(reopened.Settings.Favorites[app.Id]);
+        Assert.Equal("office", reopened.Find(app.Id)!.Category);
+    }
+
+    [Fact]
+    public void LoadRecoversBackupAndKeepsDamagedSettingsFile()
+    {
+        var store = new DataStore(_directory.FullName);
+        var previous = new AppSettings { Favorites = { ["old"] = true } };
+        Assert.True(store.SaveSettings(previous));
+        Assert.True(store.SaveSettings(new AppSettings { Favorites = { ["new"] = true } }));
+        File.WriteAllText(store.SettingsPath, "damaged settings");
+
+        var reopened = new DataStore(_directory.FullName);
+        var recovered = reopened.LoadSettings();
+
+        Assert.True(recovered.Favorites["OLD"]);
+        Assert.NotNull(reopened.SettingsLoadWarning);
+        Assert.True(reopened.SaveSettings(recovered));
+        var backup = Assert.Single(_directory.GetFiles("settings.json.unreadable-*.bak"));
+        Assert.Equal("damaged settings", File.ReadAllText(backup.FullName));
+        Assert.Null(reopened.SettingsLoadWarning);
+    }
+
+    [Fact]
+    public void ReadFailureNeverOverwritesExistingSettings()
+    {
+        var store = new DataStore(_directory.FullName);
+        Assert.True(store.SaveSettings(new AppSettings { Favorites = { ["old"] = true } }));
+        var reopened = new DataStore(_directory.FullName);
+
+        using (File.Open(store.SettingsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Empty(reopened.LoadSettings().Favorites);
+        }
+
+        Assert.False(reopened.SaveSettings(new AppSettings()));
+        Assert.True(store.LoadSettings().Favorites["old"]);
+    }
+
+    [Fact]
+    public async Task ManualCategorySurvivesRefreshAndCanReturnToAutomatic()
+    {
+        var path = Path.Combine(_directory.FullName, "northwind.exe");
+        File.WriteAllBytes(path, []);
+        var entry = new RegistryAppInfo
+        {
+            Name = "Northwind",
+            LaunchTarget = path,
+            FileDescription = "An audio editor",
+        };
+        var store = new DataStore(_directory.FullName);
+        var repository = new AppRepository(store, _ => [entry],
+            _ => Task.FromResult(new InventoryResult([], [])));
+
+        await repository.RefreshAsync(null, CancellationToken.None);
+        var app = Assert.Single(repository.Apps);
+        Assert.Equal("media", app.Category);
+        Assert.Equal("security", repository.SetCategory(app.Id, "security")!.Category);
+
+        await repository.RefreshAsync(null, CancellationToken.None);
+        Assert.Equal("security", Assert.Single(repository.Apps).Category);
+        Assert.Equal("media", Assert.Single(store.LoadCache()!.Apps).Category);
+        Assert.Equal("media", repository.SetCategory(app.Id, "auto")!.Category);
+        Assert.Empty(store.LoadSettings().CategoryOverrides);
+    }
+
+    [Theory]
+    [InlineData("https://softindex.local/index.html", true)]
+    [InlineData("https://softindex.local/another.html", false)]
+    [InlineData("https://softindex.local.example/index.html", false)]
+    [InlineData("https://icons.softindex.local/index.html", false)]
+    [InlineData("about:blank", false)]
+    [InlineData(null, false)]
+    public void DesktopBridgeAllowsOnlyItsOwnPage(string? source, bool allowed)
+    {
+        Assert.Equal(allowed, MainWindow.IsTrustedUiPage(source));
+    }
+
+    public void Dispose() => _directory.Delete(recursive: true);
+}
