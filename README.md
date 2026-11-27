@@ -4,7 +4,7 @@
 
 [下载最新版](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [版本记录](CHANGELOG.md)
 
-如果你喜欢软件索引，欢迎在 [GitHub 上留下一颗 ⭐ Star](https://github.com/wang2000star/SoftwareIndex)。谢谢你的支持！
+如果你喜欢软件索引，欢迎给这个项目点一颗星。
 
 ![软件索引界面](docs/preview.png)
 
