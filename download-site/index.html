@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="下载软件索引，按用途整理、搜索和启动 Windows 应用。可从 Microsoft Store 安装，也可下载安装版或便携版。">
   <link rel="icon" href="assets/logo.png" type="image/png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
   <link rel="alternate" hreflang="en" href="en/">
+  <script src="preview.js" defer></script>
   <title>软件索引 · SoftwareIndex</title>
 </head>
 <body>
@@ -34,24 +35,28 @@
         <h1 id="hero-title">本机软件，<br><em>一搜即开。</em></h1>
         <p class="intro">自动按用途整理 Windows 上的应用。搜索名称、拼音或功能，找到软件后直接启动。</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="download/v1.0.2/SoftwareIndex-1.0.2-win-x64-setup.exe" download>
-            中国大陆 · 安装版 <span aria-hidden="true">↓</span>
-          </a>
-          <a class="button button-primary" href="https://github.com/wang2000star/SoftwareIndex/releases/download/v1.0.2/SoftwareIndex-1.0.2-win-x64-setup.exe">
-            GitHub · 安装版 <span aria-hidden="true">↓</span>
-          </a>
           <a class="button button-primary" href="https://apps.microsoft.com/detail/9PG9KTK0TTB0?hl=zh-CN&amp;gl=CN">
-            Microsoft Store <span aria-hidden="true">↗</span>
+            从 Microsoft Store 安装 <span aria-hidden="true">↗</span>
           </a>
+          <div class="hero-alternatives">
+            <a class="button button-secondary" href="download/v1.0.2/SoftwareIndex-1.0.2-win-x64-setup.exe" download>
+              中国大陆 · 安装版 <span aria-hidden="true">↓</span>
+            </a>
+            <a class="button button-secondary" href="https://github.com/wang2000star/SoftwareIndex/releases/download/v1.0.2/SoftwareIndex-1.0.2-win-x64-setup.exe">
+              GitHub · 安装版 <span aria-hidden="true">↓</span>
+            </a>
+          </div>
         </div>
         <p class="hero-note"><span class="status-dot" aria-hidden="true"></span> 扫描和收藏数据保存在本机</p>
       </div>
 
       <figure class="hero-preview">
-        <div class="preview-frame">
-          <img src="assets/preview.webp" width="1800" height="1081" alt="软件索引界面，左侧按用途分类，右侧显示带图标和中文说明的应用卡片" fetchpriority="high">
-        </div>
-        <figcaption>软件索引界面预览</figcaption>
+        <a class="preview-trigger" href="assets/preview-full.webp">
+          <span class="preview-frame">
+            <img src="assets/preview.webp" width="1800" height="1081" alt="软件索引界面，左侧按用途分类，右侧显示带图标和中文说明的应用卡片" fetchpriority="high">
+          </span>
+          <span class="preview-hint">放大截图 <span aria-hidden="true">⤢</span></span>
+        </a>
       </figure>
     </section>
 
@@ -63,6 +68,19 @@
         </div>
 
         <div class="edition-grid">
+          <article class="edition edition-store" aria-labelledby="store-title">
+            <h3 id="store-title">Microsoft Store <span class="edition-recommendation">推荐</span></h3>
+            <ul class="download-options">
+              <li>
+                <a class="download-row" href="https://apps.microsoft.com/detail/9PG9KTK0TTB0?hl=zh-CN&amp;gl=CN">
+                  <span class="file-mark file-mark-store" aria-hidden="true">MSIX</span>
+                  <span class="download-row-copy"><strong>从商店安装</strong><small>微软签名 · 商店自动更新</small></span>
+                  <span class="download-arrow" aria-hidden="true">↗</span>
+                </a>
+              </li>
+            </ul>
+          </article>
+
           <article class="edition" aria-labelledby="china-title">
             <h3 id="china-title">中国大陆</h3>
             <ul class="download-options">
@@ -98,19 +116,6 @@
                   <span class="file-mark file-mark-portable" aria-hidden="true">ZIP</span>
                   <span class="download-row-copy"><strong>便携版</strong><small>约 55 MB · 解压即用</small></span>
                   <span class="download-arrow" aria-hidden="true">↓</span>
-                </a>
-              </li>
-            </ul>
-          </article>
-
-          <article class="edition" aria-labelledby="store-title">
-            <h3 id="store-title">Microsoft Store</h3>
-            <ul class="download-options">
-              <li>
-                <a class="download-row" href="https://apps.microsoft.com/detail/9PG9KTK0TTB0?hl=zh-CN&amp;gl=CN">
-                  <span class="file-mark file-mark-store" aria-hidden="true">MSIX</span>
-                  <span class="download-row-copy"><strong>从商店安装</strong><small>微软签名 · 商店自动更新</small></span>
-                  <span class="download-arrow" aria-hidden="true">↗</span>
                 </a>
               </li>
             </ul>
@@ -173,5 +178,16 @@
       </div>
     </div>
   </footer>
+
+  <dialog class="preview-dialog" aria-labelledby="preview-title">
+    <div class="preview-toolbar">
+      <h2 id="preview-title">软件索引界面</h2>
+      <button class="preview-size" type="button" aria-pressed="false">原始尺寸</button>
+      <form method="dialog"><button type="submit" autofocus>关闭</button></form>
+    </div>
+    <div class="preview-viewport" role="region" aria-label="截图预览" tabindex="0">
+      <img src="assets/preview-full.webp" width="2220" height="1380" alt="软件索引界面，左侧按用途分类，右侧显示带图标和中文说明的应用卡片" loading="lazy">
+    </div>
+  </dialog>
 </body>
 </html>
