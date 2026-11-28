@@ -4,7 +4,7 @@
 
 Organize, search, and launch the apps installed on your Windows PC. SoftwareIndex groups apps by purpose and keeps your index and preferences on your device.
 
-[Download site](https://softwareindex.wfz521.com/en/) · [GitHub releases](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [Changelog](CHANGELOG.md)
+[Install from Microsoft Store](https://apps.microsoft.com/detail/9PG9KTK0TTB0?hl=en-US&gl=US) · [Download site](https://softwareindex.wfz521.com/en/) · [GitHub releases](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [Changelog](CHANGELOG.md)
 
 If you like SoftwareIndex, please give the project a star.
 
@@ -21,10 +21,11 @@ If you like SoftwareIndex, please give the project a star.
 
 | Download | How to use it | Data location |
 | --- | --- | --- |
+| Microsoft Store edition | Install and receive updates through Microsoft Store. | Select **Open data folder** in the app's About panel. |
 | Windows installer (`.exe`) | Run setup, then open SoftwareIndex from Start. Run a newer installer to upgrade. | `%LOCALAPPDATA%\SoftIndex` |
 | Portable edition (`.zip`) | Extract everything to a writable folder and run `软件索引.exe`. | The `data` folder beside the executable |
 
-Move the entire portable folder to carry your settings and favorites to another PC. To verify a download, compare the output of `Get-FileHash -Algorithm SHA256 <file>` with `SHA256SUMS.txt`.
+Move the entire portable folder to carry your settings and favorites to another PC. To verify an EXE or ZIP download, compare the output of `Get-FileHash -Algorithm SHA256 <file>` with `SHA256SUMS.txt`.
 
 SoftwareIndex needs Windows 11 x64 or a supported Windows 10 x64 release (build 17763 or newer), plus [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/#download-section). The .NET runtime is included.
 

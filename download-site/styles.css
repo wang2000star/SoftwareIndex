@@ -118,6 +118,7 @@ body {
 .text-link:hover { text-decoration: underline; }
 
 .edition-grid, .install-grid { display: grid; gap: 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.edition-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .edition { padding: 23px; border: 1px solid #d7e1f0; border-radius: 15px; background: var(--surface); }
 .edition h3 { font-size: 24px; font-weight: 780; }
 .download-options { display: grid; gap: 8px; margin: 13px 0 0; padding: 0; list-style: none; }
@@ -141,6 +142,7 @@ body {
   font-weight: 800;
 }
 .file-mark-portable { background: #e7f0f8; color: #285878; }
+.file-mark-store { background: #e1f2eb; color: #16634d; }
 
 .checksum-bar { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: baseline; margin-top: 20px; font-size: 14px; line-height: 1.65; }
 .checksum-bar strong { margin-right: 8px; }
@@ -179,6 +181,7 @@ code { padding: 0.15em 0.42em; background: #eef2fa; border-radius: 4px; color: #
   .hero h1 { font-size: clamp(41px, 7vw, 62px); }
   .intro { font-size: 15px; }
   .hero-actions { margin-top: 24px; }
+  .edition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 720px) {

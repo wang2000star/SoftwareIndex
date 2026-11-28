@@ -4,7 +4,7 @@
 
 自动按用途整理 Windows 上安装的软件，显示功能说明和图标，并支持搜索、启动和打开安装目录。
 
-[下载网页](https://softwareindex.wfz521.com/) · [GitHub 发布页](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [版本记录](CHANGELOG.md)
+[Microsoft Store 安装](https://apps.microsoft.com/detail/9PG9KTK0TTB0?hl=zh-CN&gl=CN) · [下载网页](https://softwareindex.wfz521.com/) · [GitHub 发布页](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [版本记录](CHANGELOG.md)
 
 如果你喜欢软件索引，欢迎给这个项目点一颗星。
 
@@ -26,18 +26,17 @@ Windows 里经常装了很多软件，中英文名称混杂，想找某个工具
 - 收藏常用软件、查看最近启动记录、手动修改分类
 - 数据完全保存在本机，不联网、不上传
 
-## 两个版本
-
-每次发布提供两种版本：
+## 安装方式
 
 | 版本 | 适合场景 | 数据位置 |
 | --- | --- | --- |
+| Microsoft Store 商店版 | 通过商店安装和自动更新 | 在应用的「关于」面板打开数据目录 |
 | 安装版 SoftwareIndex-版本-win-x64-setup.exe | 长期在固定电脑使用，自动创建桌面和开始菜单快捷方式 | %LOCALAPPDATA%\SoftIndex |
 | 便携版 SoftwareIndex-版本-win-x64-portable.zip | 解压即用、放 U 盘或移动硬盘，不写系统目录 | 程序旁边的 data 文件夹 |
 
 便携版请**完整解压到可写目录**后再运行。把整个文件夹一起移动，收藏、设置和缓存也会跟着走。
 
-要核对文件是否完整，在下载目录中运行 `Get-FileHash -Algorithm SHA256 <下载的文件>`，将输出和 Release 附件 `SHA256SUMS.txt` 中对应的值比较。
+要核对下载的 EXE 或 ZIP 文件，在下载目录中运行 `Get-FileHash -Algorithm SHA256 <下载的文件>`，将输出和 Release 附件 `SHA256SUMS.txt` 中对应的值比较。
 
 ## 快速开始
 
