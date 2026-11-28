@@ -12,7 +12,7 @@
     <Product>软件索引</Product>
     <Description>本机软件分类、搜索与快速启动工具</Description>
     <Company>SoftwareIndex</Company>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <InvariantGlobalization>false</InvariantGlobalization>

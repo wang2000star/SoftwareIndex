@@ -158,6 +158,23 @@
     return genre ? (language === "en-US" ? genre.englishName : genre.name) : t("未细分");
   }
 
+  const categoryReviewReasons = new Map([
+    ["publisher", "分类依据主要来自发布者名称，请核对软件用途。"],
+    ["indirect", "分类依据来自安装路径或文件描述中的间接线索。"],
+    ["gameHint", "本机记录显示它可能与游戏有关，具体用途还需要确认。"],
+    ["conflictingMetadata", "软件描述指向多个分类，请确认最合适的一项。"],
+    ["closeScores", "几个分类的关键词得分接近，请确认最合适的一项。"],
+    ["keywords", "分类主要依据零散关键词，请核对软件用途。"],
+    ["storeOnly", "只识别到商店应用来源，用途暂时无法确认。"],
+    ["insufficient", "没有足够的线索判断软件用途。"],
+  ]);
+
+  function categoryReviewMessage(app) {
+    if (state.settings.categoryOverrides[app.id]) return "";
+    const reason = categoryReviewReasons.get(app.categoryReviewReason);
+    return reason ? t(reason) : "";
+  }
+
   function favorites() {
     return state.settings && state.settings.favorites ? state.settings.favorites : {};
   }
@@ -194,6 +211,12 @@
     app._name = normalize(app.name);
     app._pinyin = normalize(app.pinyin);
     app._initials = normalize(app.initials);
+    const purposeTerms = Array.isArray(app.searchPurposeTerms) ? app.searchPurposeTerms : [];
+    const searchableNames = [app.name, app.productName, app.pinyin, ...app.aliases, ...purposeTerms];
+    app._fuzzyTerms = [...new Set(searchableNames.flatMap((value) => {
+      const text = String(value ?? "");
+      return [normalize(text), ...text.split(/[^\p{L}\p{N}]+/u).map(normalize)];
+    }))].filter((term) => term.length >= 2).map((term) => Array.from(term));
     app._q = normalize(
       app.searchKey ||
       [
@@ -407,17 +430,60 @@
     return -1;
   }
 
+  function editDistance(query, term) {
+    let previous = Array.from({ length: term.length + 1 }, (_, index) => index);
+    let twoRowsBack = [];
+    for (let row = 1; row <= query.length; row++) {
+      const current = [row];
+      for (let column = 1; column <= term.length; column++) {
+        current[column] = Math.min(
+          current[column - 1] + 1,
+          previous[column] + 1,
+          previous[column - 1] + (query[row - 1] === term[column - 1] ? 0 : 1)
+        );
+        if (row > 1 && column > 1 && query[row - 1] === term[column - 2] && query[row - 2] === term[column - 1]) {
+          current[column] = Math.min(current[column], twoRowsBack[column - 2] + 1);
+        }
+      }
+      twoRowsBack = previous;
+      previous = current;
+    }
+    return previous[term.length];
+  }
+
+  function approximateMatches(list, query, collator) {
+    const normalized = normalize(query);
+    const letters = Array.from(normalized);
+    const shortHan = /^\p{Script=Han}{2}$/u.test(normalized);
+    if ((!shortHan && letters.length < 3) || letters.length > 48) return [];
+
+    const limit = letters.length >= 7 ? 2 : 1;
+    return list.map((app) => {
+      let nearest = limit + 1;
+      for (const term of app._fuzzyTerms) {
+        const difference = Math.abs(letters.length - term.length);
+        if (difference > limit || (letters.length <= 3 && difference !== 0)) continue;
+        nearest = Math.min(nearest, editDistance(letters, term));
+        if (nearest === 1) break;
+      }
+      return { app, nearest };
+    }).filter((result) => result.nearest <= limit)
+      .sort((a, b) => a.nearest - b.nearest || collator.compare(a.app.name, b.app.name))
+      .map((result) => result.app);
+  }
+
   function sortApps(list, query) {
     const ranks = recentRank();
     const categoryOrder = new Map(state.categories.map((c, index) => [c.id, index]));
     const collator = new Intl.Collator(language, { sensitivity: "base", numeric: true });
 
     if (query) {
-      return list
+      const matches = list
         .map((app) => ({ app, score: searchScore(app, query) }))
         .filter((item) => item.score >= 0)
         .sort((a, b) => b.score - a.score || collator.compare(a.app.name, b.app.name))
         .map((item) => item.app);
+      return matches.length ? matches : approximateMatches(list, query, collator);
     }
 
     if (ui.view === "recent") return list;
@@ -443,7 +509,8 @@
 
   function visibleApps() {
     const query = ui.query.trim();
-    return sortApps(baseApps(), query);
+    const searchAll = query && !(inGamesView() && ui.genre !== "all");
+    return sortApps(searchAll ? state.apps : baseApps(), query);
   }
 
   function renderList() {
@@ -519,6 +586,7 @@
       const meta = categoryMeta(app.category);
       const gameGenre = inGamesView() && app._genres.length
         ? genreName(ui.genre === "all" ? app._genres[0] : ui.genre) : "";
+      const reviewMessage = categoryReviewMessage(app);
       const fav = isFavorite(app);
       const iconFile = app.iconFile
         ? "https://icons.softindex.local/" + encodeURIComponent(app.iconFile)
@@ -545,7 +613,14 @@
         escapeHtml(appDescription(app)) + "</p></div>" +
         "</div>" +
         '<div class="app-bottom">' +
+        '<div class="app-category-status">' +
         '<span class="app-cat"><i></i><span>' + escapeHtml(gameGenre || meta.name) + "</span></span>" +
+        (reviewMessage
+          ? '<button type="button" class="category-review" data-act="review-category" title="' +
+            escapeHtml(reviewMessage) + '" aria-label="' + escapeHtml(t("分类置信度低，查看原因")) +
+            '"><span aria-hidden="true">!</span></button>'
+          : "") +
+        "</div>" +
         '<div class="card-actions">' +
         '<button class="mini-btn" data-act="launch" title="' + escapeHtml(t("启动 {0}", app.name)) + '">' +
         icon("play") + escapeHtml(t("打开")) + "</button>" +
@@ -638,6 +713,7 @@
 
     const canFolder = Boolean(app.folderPath || app.exePath || app.installPath);
     const categoryOverride = state.settings.categoryOverrides[app.id];
+    const reviewMessage = categoryReviewMessage(app);
     const options = ['<option value="auto"' + (categoryOverride ? '' : ' selected') + '>' + escapeHtml(t("自动判断")) + '</option>']
       .concat(state.categories.map((category) =>
         '<option value="' + escapeHtml(category.id) + '"' +
@@ -675,8 +751,13 @@
       '<div class="detail-section">' +
       '<div class="detail-section-title">' + escapeHtml(t("分类")) + '</div>' +
       '<div class="category-select-wrap">' +
-      '<select class="category-select" id="detailCategory">' + options + "</select>" +
+      '<select class="category-select" id="detailCategory" aria-label="' + escapeHtml(t("分类")) + '"' +
+      (reviewMessage ? ' aria-describedby="detailCategoryReview"' : "") + ">" + options + "</select>" +
       '<span data-icon="chevron"></span></div>' +
+      (reviewMessage
+        ? '<p class="category-review-message" id="detailCategoryReview"><strong>' +
+          escapeHtml(t("分类置信度低")) + "</strong> " + escapeHtml(reviewMessage) + "</p>"
+        : "") +
       "</div>" +
       '<div class="detail-section">' +
       '<div class="detail-section-title"><span>' + escapeHtml(t("应用信息")) + '</span>' +
@@ -698,15 +779,17 @@
     mountIcons(detailContent);
   }
 
-  function openDetail(id) {
+  function openDetail(id, focusCategory = false) {
     ui.selectedId = id;
     clearTimeout(drawerCloseTimer);
     detailDrawer.hidden = false;
     drawerBackdrop.hidden = false;
     renderDetail();
     requestAnimationFrame(() => {
+      if (ui.selectedId !== id) return;
       detailDrawer.classList.add("is-open");
       drawerBackdrop.classList.add("is-open");
+      if (focusCategory) $("#detailCategory")?.focus();
     });
   }
 
@@ -1001,6 +1084,9 @@
       } else if (action === "favorite") {
         const app = state.apps.find((item) => item.id === id);
         if (app) toggleFavorite(id, !isFavorite(app));
+      } else if (action === "review-category") {
+        clearTimeout(detailClickTimer);
+        openDetail(id, true);
       } else {
         clearTimeout(detailClickTimer);
         detailClickTimer = window.setTimeout(() => openDetail(id), 220);
@@ -1021,6 +1107,7 @@
       const card = event.target.closest(".app-card");
       if (!card) return;
       if (event.key === "Enter" || event.key === " ") {
+        if (event.target.closest(".category-review")) return;
         event.preventDefault();
         openDetail(card.dataset.id);
       } else if (event.key.toLowerCase() === "l" && event.ctrlKey) {

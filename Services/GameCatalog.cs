@@ -109,7 +109,7 @@ internal static class GameCatalog
     private static (Regex, string[]) Rule(string pattern, params string[] genres) =>
         (new Regex(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled), genres);
 
-    public static string[] Identify(AppEntry app)
+    public static string[] Identify(AppEntry app, out bool matchesTitle)
     {
         var identity = string.Join("|", app.Name, Path.GetFileName(app.ExePath), Path.GetFileName(app.LaunchTarget),
             app.ProductName, Path.GetFileName(Path.TrimEndingDirectorySeparator(app.InstallPath)));
@@ -117,10 +117,12 @@ internal static class GameCatalog
         {
             if (pattern.IsMatch(identity))
             {
+                matchesTitle = true;
                 return genres;
             }
         }
 
+        matchesTitle = false;
         var description = string.Join(" ", app.ProductName, app.FileDescription);
         return Descriptions.Where(rule => rule.Pattern.IsMatch(description))
             .SelectMany(rule => rule.Genres)

@@ -33,7 +33,7 @@ public sealed class AppRepository
         foreach (var app in Apps)
         {
             app.Aliases ??= [];
-            if (_sources is null || app.GameGenres is null)
+            if (_sources is null || app.GameGenres is null || app.CategoryReviewReason is null)
             {
                 // Refresh legacy classifications before applying the user's saved overrides.
                 AppEnricher.Enrich(app);

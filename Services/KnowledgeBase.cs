@@ -6,12 +6,7 @@ using TinyPinyin;
 
 namespace SoftIndex.Services;
 
-public sealed class KnowledgeInfo
-{
-    public string Category { get; init; } = "other";
-    public LocalizedText Description { get; init; } = new("", "");
-    public string[] Aliases { get; init; } = Array.Empty<string>();
-}
+public sealed record KnowledgeInfo(string Category, LocalizedText Description, string[] Aliases, string ReviewReason = "");
 
 public static class KnowledgeBase
 {
@@ -167,6 +162,7 @@ public static class KnowledgeBase
         Add(@"inkscape", "design", new("开源矢量图形编辑软件，适合 SVG、Logo 和插画。", "An open-source vector editor for SVG, logos, and illustrations."), "svg", "矢量", "vector");
         Add(@"blender", "design", new("开源 3D 建模、动画、渲染与视频编辑软件。", "Open-source software for 3D modeling, animation, rendering, and video editing."), "3d", "建模", "blender");
         Add(@"openshot", "design", new("开源视频剪辑软件，支持多轨时间线和转场效果。", "An open-source video editor with a multitrack timeline and transitions."), "剪辑", "视频剪辑", "video editor");
+        Add(@"必剪|\bbcut\b|\bbi[\s_-]*jian\b", "design", new("哔哩哔哩的视频剪辑工具，支持多轨编辑和字幕。", "Bilibili's video editor with multitrack editing and subtitles."), "必剪", "Bcut", "剪辑", "视频剪辑", "video editor", "video editing");
         Add(@"clipchamp|剪映|capcut|davinci|premiere|after\s*effects", "design", new("视频剪辑与后期制作工具。", "Tools for video editing and post-production."), "剪辑", "视频", "video");
         Add(@"obs\s*studio", "media", new("直播推流与屏幕录制软件，支持场景和音频混合。", "Live streaming and screen recording with scenes and audio mixing."), "obs", "录屏", "直播");
         Add(@"ev录屏|evcapture", "media", new("屏幕录制与直播工具，支持摄像头和麦克风。", "Screen recording and live streaming with webcam and microphone support."), "录屏", "screen recorder", "ev");
@@ -263,30 +259,39 @@ public static class KnowledgeBase
         Entries.Add(new Entry(regex, category, description, aliases));
     }
 
-    private static KnowledgeInfo? Match(string haystack, string appName)
+    private static Entry? Match(string haystack) => Entries.FirstOrDefault(entry => entry.Regex.IsMatch(haystack));
+
+    private static KnowledgeInfo DescribeEntry(Entry entry, string appName, string reviewReason)
     {
-        foreach (var entry in Entries)
+        var aliases = entry.Aliases.AsEnumerable();
+        if (ExtraAliases.TryGetValue(appName, out var extra))
         {
-            if (!entry.Regex.IsMatch(haystack))
-            {
-                continue;
-            }
-
-            var aliases = entry.Aliases.ToList();
-            if (ExtraAliases.TryGetValue(appName, out var extra))
-            {
-                aliases.AddRange(extra);
-            }
-
-            return new KnowledgeInfo
-            {
-                Category = entry.Category,
-                Description = entry.Description,
-                Aliases = aliases.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
-            };
+            aliases = aliases.Concat(extra);
         }
+        return new KnowledgeInfo(entry.Category, entry.Description,
+            aliases.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), reviewReason);
+    }
 
-        return null;
+    private static KnowledgeInfo GameCategory(string reviewReason = "") =>
+        new("game", CategoryFallback("game"), ["游戏", "game"], reviewReason);
+
+    private static readonly (Regex Pattern, string[] Terms)[] SearchPurposes = new (string, string[])[]
+    {
+        (@"\bvideo (?:editor|editing)\b|视频(?:剪辑|编辑)|影片(?:剪輯|編輯)", ["剪辑", "剪輯", "视频剪辑", "影片編輯", "video editor", "video editing"]),
+        (@"\bscreen (?:recorder|recording)\b|录屏|錄屏|螢幕錄製|屏幕录制", ["录屏", "螢幕錄製", "屏幕录制", "screen recorder", "screen recording"]),
+        (@"\bscreen\s*shot\b|\bsnipping tool\b|截图|截圖|屏幕截图", ["截图", "截圖", "截屏", "screenshot", "screen shot", "snipping tool"]),
+        (@"\b(?:pdf (?:viewer|editor|reader)|read(?:s)? PDF)\b|PDF\s*(?:阅读器|閱讀器|编辑器|編輯器)", ["PDF阅读", "PDF閱讀", "pdf reader", "pdf viewer"]),
+        (@"\bfile archiver\b|\b(?:compress(?:es)? and extract(?:s)?|extracts archives)\b|压缩与解压|压缩和解压|壓縮與解壓", ["压缩", "解压", "壓縮", "解壓", "file archiver", "archive extraction"]),
+        (@"\bfile search\b|文件搜索|檔案搜尋", ["文件搜索", "文件查找", "檔案搜尋", "file search", "find files"]),
+        (@"\b(?:video conferencing|video meetings?)\b|视频会议|視訊會議", ["视频会议", "視訊會議", "线上会议", "video conferencing", "video meetings"]),
+    }.Select(rule => (new Regex(rule.Item1, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), rule.Item2))
+        .ToArray();
+
+    internal static string[] GetPurposeSearchTerms(AppEntry app)
+    {
+        var text = string.Join(" ", app.Name, app.ProductName, app.FileDescription, app.Description,
+            app.EnglishDescription, string.Join(" ", app.Aliases));
+        return SearchPurposes.Where(rule => rule.Pattern.IsMatch(text)).SelectMany(rule => rule.Terms).ToArray();
     }
 
     private static readonly (string Category, Regex Pattern)[] PurposeRules = new (string, string)[]
@@ -307,40 +312,50 @@ public static class KnowledgeBase
     }.Select(rule => (rule.Item1, new Regex(rule.Item2, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
         .ToArray();
 
-    public static (string Category, LocalizedText Description, string[] Aliases) Classify(AppEntry app) =>
-        Classify(app, GameCatalog.Identify(app));
+    public static KnowledgeInfo Classify(AppEntry app) =>
+        Classify(app, GameCatalog.Identify(app, out var matchesGameTitle), matchesGameTitle);
 
-    internal static (string Category, LocalizedText Description, string[] Aliases) Classify(AppEntry app, string[] gameGenres)
+    internal static KnowledgeInfo Classify(AppEntry app, string[] gameGenres, bool matchesGameTitle)
     {
         var identity = string.Join("|", app.Name, Path.GetFileName(app.ExePath),
-            Path.GetFileName(app.LaunchTarget), app.Publisher);
-        var info = Match(identity, app.Name);
-        if (info is not null)
+            Path.GetFileName(app.LaunchTarget));
+        var entry = Match(identity + "|" + app.Publisher);
+        if (entry is not null)
         {
-            return (info.Category, info.Description, info.Aliases);
+            return DescribeEntry(entry, app.Name, entry.Regex.IsMatch(identity) ? "" : "publisher");
         }
 
-        if (gameGenres.Length != 0 || app.LaunchKind == "steam" || app.EpicLaunchTarget.Length > 0 ||
-            app.InstallPath.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) ||
-            app.ExePath.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase))
+        if (matchesGameTitle || app.HasStoreGameMarker)
         {
-            return ("game", CategoryFallback("game"), new[] { "游戏", "game" });
+            return GameCategory();
         }
 
         var metadata = string.Join(" ", app.ProductName, app.FileDescription);
         var purposeMatches = PurposeRules.Where(rule => rule.Pattern.IsMatch(metadata)).Take(2).ToArray();
+        var conflictingMetadata = purposeMatches.Length > 1;
+        if (gameGenres.Length > 0)
+        {
+            return GameCategory(purposeMatches.Any(rule => rule.Category != "game") ? "conflictingMetadata" : "");
+        }
+        if (app.LaunchKind == "steam" || app.EpicLaunchTarget.Length > 0 ||
+            app.InstallPath.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) ||
+            app.ExePath.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase))
+        {
+            return GameCategory("gameHint");
+        }
+
         if (purposeMatches.Length == 1)
         {
             var category = purposeMatches[0].Category;
-            return (category, CategoryFallback(category), Array.Empty<string>());
+            return new KnowledgeInfo(category, CategoryFallback(category), []);
         }
         if (purposeMatches.Length == 0)
         {
             var moreMetadata = string.Join("|", app.ExePath, app.LaunchTarget, app.InstallPath, metadata);
-            info = Match(moreMetadata, app.Name);
-            if (info is not null)
+            entry = Match(moreMetadata);
+            if (entry is not null)
             {
-                return (info.Category, info.Description, info.Aliases);
+                return DescribeEntry(entry, app.Name, entry.Regex.IsMatch(app.ProductName) ? "" : "indirect");
             }
         }
 
@@ -349,7 +364,7 @@ public static class KnowledgeBase
         if (app.IsGame || haystack.Contains("epic games\\") ||
             haystack.Contains("\\games\\"))
         {
-            return ("game", CategoryFallback("game"), new[] { "游戏", "game" });
+            return GameCategory(conflictingMetadata ? "conflictingMetadata" : "gameHint");
         }
 
         var scores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -429,18 +444,24 @@ public static class KnowledgeBase
             ("samsung", 2), ("lenovo", 2), ("cpu", 3), ("gpu", 3),
             ("monitor", 2), ("硬件", 4), ("驱动", 4), ("分区", 4));
 
-        var best = scores.OrderByDescending(kv => kv.Value).FirstOrDefault();
+        var ranked = scores.OrderByDescending(kv => kv.Value).Take(2).ToArray();
+        var best = ranked.FirstOrDefault();
         if (best.Value >= 3)
         {
-            return (best.Key, CategoryFallback(best.Key), Array.Empty<string>());
+            var closeScores = ranked.Length == 2 && ranked[1].Value >= 3 && best.Value - ranked[1].Value <= 1;
+            var reason = closeScores ? "closeScores" : "keywords";
+            return new KnowledgeInfo(best.Key, CategoryFallback(best.Key), [],
+                conflictingMetadata ? "conflictingMetadata" : reason);
         }
 
         if (app.IsStore)
         {
-            return ("system", new("Windows 应用商店应用。", "A Microsoft Store app."), Array.Empty<string>());
+            return new KnowledgeInfo("system", new("Windows 应用商店应用。", "A Microsoft Store app."), [],
+                conflictingMetadata ? "conflictingMetadata" : "storeOnly");
         }
 
-        return ("other", CategoryFallback("other"), Array.Empty<string>());
+        return new KnowledgeInfo("other", CategoryFallback("other"), [],
+            conflictingMetadata ? "conflictingMetadata" : "insufficient");
     }
 
     public static LocalizedText CategoryFallback(string category) => category switch

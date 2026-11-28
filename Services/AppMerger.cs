@@ -295,6 +295,7 @@ public static class AppMerger
                 Source = isUwp ? "uwp" : "packaged",
                 IsStore = true,
                 IsGame = start.IsGameHint || registryInfo?.IsGameHint == true,
+                HasStoreGameMarker = start.IsGameHint,
                 ProductName = registryInfo?.ProductName ?? "",
                 FileDescription = registryInfo?.FileDescription ?? "",
             };

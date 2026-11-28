@@ -44,9 +44,10 @@ public static class AppEnricher
                      LooksLikeGame(app.Name, app.InstallPath, app.ExePath, app.Publisher) ||
                      app.LaunchKind == "steam";
 
-        var gameGenres = GameCatalog.Identify(app);
-        var (category, description, knowledgeAliases) = KnowledgeBase.Classify(app, gameGenres);
+        var gameGenres = GameCatalog.Identify(app, out var matchesGameTitle);
+        var (category, description, knowledgeAliases, reviewReason) = KnowledgeBase.Classify(app, gameGenres, matchesGameTitle);
         app.Category = CategoryCatalog.Exists(category) ? category : "other";
+        app.CategoryReviewReason = reviewReason;
         app.GameGenres = app.Category == "game" ? gameGenres : [];
         app.Description = description.Chinese;
         app.EnglishDescription = description.English;
@@ -95,6 +96,7 @@ public static class AppEnricher
     public static void RecalculateSearch(AppEntry app)
     {
         var category = CategoryCatalog.Get(app.Category);
+        app.SearchPurposeTerms = KnowledgeBase.GetPurposeSearchTerms(app);
         app.SearchText = string.Join(" ",
             app.Name,
             string.Join(" ", app.Aliases),
@@ -106,7 +108,8 @@ public static class AppEnricher
             app.EnglishDescription,
             app.InstallPath,
             app.ProductName,
-            app.FileDescription).Trim();
+            app.FileDescription,
+            string.Join(" ", app.SearchPurposeTerms)).Trim();
         (app.Pinyin, app.Initials) = KnowledgeBase.ToPinyin(app.Name);
         app.SearchKey = KnowledgeBase.NormalizeForSearch(
             app.SearchText + " " + app.Pinyin + " " + app.Initials);

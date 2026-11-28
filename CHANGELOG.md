@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.3
+
+- 扩展本机游戏识别，支持 Steam 安装记录、Epic 游戏清单和可读取的 Xbox / Microsoft Store 游戏标记。
+- 「游戏娱乐」支持按第一人称射击、卡牌、休闲、竞速、角色扮演等类型筛选。同一个游戏可归入多个类型。
+- 低置信度的自动分类在卡片上显示感叹号，点击可查看原因并确认或修改分类。
+- 顶部搜索默认查找全库，补充剪辑、录屏、截图等常见用途的中英文关键词。搜索「剪辑」可找到必剪（Bcut）。
+- 找不到明确匹配时，名称、别名、拼音和用途词可容忍少量拼写错误。
+
+- Improved game detection using Steam installation records, Epic game manifests, and accessible Xbox or Microsoft Store game markers.
+- Added genre filters in Games, including FPS, card games, casual games, racing, and role-playing. A title can have several genres.
+- Low-confidence automatic categories show an exclamation mark. Select it to see the reason and confirm or change the category.
+- Searches the full library by default and recognizes Chinese and English terms for common purposes such as video editing and screenshots. Editing-related searches find Bcut.
+- Falls back to typo-tolerant matching of names, aliases, pinyin, and purpose terms.
+
 ## 1.0.2
 
 - 支持简体中文和英文。默认跟随 Windows 显示语言，也可在应用内切换。分类说明、应用详情和安装向导均提供双语。

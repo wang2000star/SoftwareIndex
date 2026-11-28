@@ -33,7 +33,13 @@ SoftwareIndex needs Windows 11 x64 or a supported Windows 10 x64 release (build 
 
 Press **Ctrl+K** to focus search. Try an app name such as “Chrome,” a keyword such as “screenshot,” or pinyin such as `weixin`. While searching, press **Enter** to open the first result's details or **Esc** to clear the query.
 
+Search covers all indexed apps by default and recognizes Chinese and English purpose terms. Selecting a specific game genre limits search to that genre.
+
+When there are no direct matches, search can tolerate small typos, for example “chorme” for “Chrome.”
+
 To move an app to another category, open its details and choose a category. Select **Automatic** to restore automatic classification. Language changes use the same favorites, history, and category settings.
+
+A red exclamation mark appears beside categories assigned with low confidence. Select it to see why and confirm or change the category in the app's details.
 
 Open **Games** to filter by genre, such as first-person shooters, card games, casual games, strategy, role-playing, or racing. A game can appear under several genres. Games with insufficient local information appear under **Unclassified**. SoftwareIndex reads Steam installation records, local Epic Games Launcher manifests, and accessible Xbox or Microsoft Store game markers. It also recognizes Windows clients such as WeGame and HoYoPlay.
 

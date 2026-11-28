@@ -114,6 +114,72 @@ public sealed class InventoryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Hearthstone", "", "", "", false, "game", "")]
+    [InlineData("Dahlia", "", "", "A lightweight PDF reader", false, "office", "")]
+    [InlineData("Dahlia", "", "Docker Desktop", "", false, "dev", "")]
+    [InlineData("Dahlia", "Visual Studio Team", "", "", false, "dev", "publisher")]
+    [InlineData("Dahlia", "", "", "Works with Docker", false, "dev", "indirect")]
+    [InlineData("Research Compiler", "", "", "", false, "dev", "keywords")]
+    [InlineData("Cloud Browser", "", "", "", false, "network", "closeScores")]
+    [InlineData("Dahlia", "", "", "A word processor and a screen recorder", false, "other", "conflictingMetadata")]
+    [InlineData("Dahlia", "", "", "", true, "system", "storeOnly")]
+    [InlineData("Dahlia", "", "", "", false, "other", "insufficient")]
+    public void ClassificationReviewReflectsTheEvidence(string name, string publisher, string productName,
+        string description, bool isStore, string category, string reason)
+    {
+        var app = new AppEntry { Name = name, Publisher = publisher, ProductName = productName,
+            FileDescription = description, IsStore = isStore };
+
+        AppEnricher.Enrich(app);
+
+        Assert.Equal(category, app.Category);
+        Assert.Equal(reason, app.CategoryReviewReason);
+    }
+
+    [Theory]
+    [InlineData("必剪", "")]
+    [InlineData("必剪桌面版", "")]
+    [InlineData("Bcut", "")]
+    [InlineData("Video Studio", "Bcut.exe")]
+    public void BcutIsSearchableByItsEditingPurpose(string name, string executable)
+    {
+        var app = new AppEntry { Name = name, ExePath = executable };
+
+        AppEnricher.Enrich(app);
+
+        Assert.Equal("design", app.Category);
+        Assert.Empty(app.CategoryReviewReason!);
+        Assert.Contains("剪辑", app.SearchKey);
+        Assert.Contains("videoediting", app.SearchKey);
+        Assert.Contains("必剪", app.Aliases);
+    }
+
+    [Theory]
+    [InlineData("Video editing with a timeline", "剪辑", "videoeditor")]
+    [InlineData("影片剪輯工具", "剪辑", "videoediting")]
+    [InlineData("A lightweight screen recorder", "录屏", "screenrecording")]
+    [InlineData("屏幕截图工具", "截屏", "screenshot")]
+    [InlineData("A compact PDF viewer", "pdf阅读", "pdfreader")]
+    public void PurposeSearchFindsUnfamiliarAppsInEitherLanguage(string description, string chinese, string english)
+    {
+        var app = new AppEntry { Name = "Northwind", FileDescription = description };
+
+        AppEnricher.Enrich(app);
+
+        Assert.Contains(chinese, app.SearchKey);
+        Assert.Contains(english, app.SearchKey);
+    }
+
+    [Fact]
+    public void GenericMediaDescriptionsDoNotGetEditingOrRecordingSearchTerms()
+    {
+        var app = new AppEntry { Name = "Northwind", FileDescription = "Portable media player" };
+        AppEnricher.Enrich(app);
+        Assert.DoesNotContain("剪辑", app.SearchKey);
+        Assert.DoesNotContain("录屏", app.SearchKey);
+    }
+
+    [Theory]
     [InlineData("雀魂麻将", "client.exe", "Catfood Studio", "", "Mahjong Soul")]
     [InlineData("雀魂麻將(MahjongSoul)", "client.exe", "Catfood Studio", "", "Mahjong Soul")]
     [InlineData("Mahjong Soul", "client.exe", "Yostar", "", "Mahjong Soul")]
@@ -210,6 +276,7 @@ public sealed class InventoryTests : IDisposable
         var app = Assert.Single(AppMerger.Merge(new ScanSources { Registry = [info] }));
         Assert.Equal("game", app.Category);
         Assert.Empty(app.GameGenres!);
+        Assert.Equal("gameHint", app.CategoryReviewReason);
         Assert.Equal(KnowledgeBase.CategoryFallback("game").Chinese, app.Description);
         Assert.Equal(uri, app.LaunchTarget);
         Assert.Equal(folder, app.FolderPath);
@@ -279,7 +346,9 @@ public sealed class InventoryTests : IDisposable
             """);
 
         var apps = AppMerger.Merge(new ScanSources { Shortcuts = inventory.Shortcuts, StartApps = inventory.StartApps });
-        Assert.Equal("game", Assert.Single(apps, app => app.Name == "Unknown title").Category);
+        var game = Assert.Single(apps, app => app.Name == "Unknown title");
+        Assert.Equal("game", game.Category);
+        Assert.Empty(game.CategoryReviewReason!);
         Assert.Equal("system", Assert.Single(apps, app => app.Name == "Unknown tool").Category);
     }
 
@@ -307,6 +376,27 @@ public sealed class InventoryTests : IDisposable
         Assert.Equal("study", manual.Category);
         Assert.Equal("game", repository.SetCategory(manual.Id, "auto")?.Category);
         Assert.Contains("tabletop", manual.GameGenres!);
+    }
+
+    [Fact]
+    public void LegacyClassificationConfidenceIsRebuiltBeforeApplyingManualCategories()
+    {
+        var store = new DataStore(_directory.FullName);
+        Assert.True(store.SaveCache(new CacheDocument
+        {
+            Apps = [new() { Id = "dahlia", Name = "Dahlia", Category = "other", GameGenres = [] }],
+            Sources = new ScanSources(),
+        }));
+        Assert.True(store.SaveSettings(new AppSettings { CategoryOverrides = { ["dahlia"] = "office" } }));
+
+        var repository = new AppRepository(store, _ => [], _ => Task.FromResult(new InventoryResult([], [])));
+
+        var app = Assert.Single(repository.Apps);
+        Assert.Equal("office", app.Category);
+        Assert.Equal("insufficient", app.CategoryReviewReason);
+        Assert.Equal("other", repository.SetCategory(app.Id, "auto")?.Category);
+        Assert.Equal("insufficient", app.CategoryReviewReason);
+        Assert.Empty(store.LoadSettings().CategoryOverrides);
     }
 
     private string CreateExe(string name)

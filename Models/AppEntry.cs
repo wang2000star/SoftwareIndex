@@ -9,6 +9,7 @@ public sealed class AppEntry
     public string Description { get; set; } = "";
     public string EnglishDescription { get; set; } = "";
     public string Category { get; set; } = "other";
+    public string? CategoryReviewReason { get; set; }
     public string[]? GameGenres { get; set; }
     public string Publisher { get; set; } = "";
     public string Version { get; set; } = "";
@@ -31,7 +32,9 @@ public sealed class AppEntry
     public string InstalledAt { get; set; } = "";
     public bool IsStore { get; set; }
     public bool IsGame { get; set; }
+    public bool HasStoreGameMarker { get; set; }
     public string ProductName { get; set; } = "";
     public string FileDescription { get; set; } = "";
     public string SearchKey { get; set; } = "";
+    public string[] SearchPurposeTerms { get; set; } = [];
 }

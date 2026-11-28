@@ -937,6 +937,43 @@ svg {
   z-index: 2;
 }
 
+.app-category-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.category-review {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #fda4af;
+  cursor: pointer;
+}
+
+.category-review span {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.category-review:hover, .category-review:focus-visible {
+  background: rgba(251, 113, 133, 0.13);
+}
+
 .app-cat {
   display: inline-flex;
   align-items: center;
@@ -1375,6 +1412,17 @@ svg {
 
 .category-select-wrap {
   position: relative;
+}
+
+.category-review-message {
+  margin: 7px 0 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.category-review-message strong {
+  color: #fda4af;
 }
 
 .category-select {
