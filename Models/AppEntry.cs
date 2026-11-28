@@ -9,9 +9,11 @@ public sealed class AppEntry
     public string Description { get; set; } = "";
     public string EnglishDescription { get; set; } = "";
     public string Category { get; set; } = "other";
+    public string[]? GameGenres { get; set; }
     public string Publisher { get; set; } = "";
     public string Version { get; set; } = "";
     public string LaunchTarget { get; set; } = "";
+    public string EpicLaunchTarget { get; set; } = "";
     public string LaunchKind { get; set; } = "exe";
     public string Arguments { get; set; } = "";
     public string WorkingDirectory { get; set; } = "";

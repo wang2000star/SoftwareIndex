@@ -26,6 +26,10 @@ public static class LaunchService
 
             if (app.LaunchKind.Equals("steam", StringComparison.OrdinalIgnoreCase))
             {
+                if (!RegistryScanner.IsSteamLaunchTarget(app.LaunchTarget))
+                {
+                    return new LaunchResult(false, new("Steam 游戏的启动地址无效。", "The Steam game launch address is invalid."));
+                }
                 Process.Start(new ProcessStartInfo(app.LaunchTarget) { UseShellExecute = true });
                 return new LaunchResult(true, new($"正在启动 {app.Name}", $"Launching {app.Name}"));
             }
@@ -39,6 +43,12 @@ public static class LaunchService
             if (!PathUtil.FileExists(app.LaunchTarget))
             {
                 return new LaunchResult(false, new("找不到程序文件，它可能已经被卸载或移动。", "The app file could not be found. It may have been uninstalled or moved."));
+            }
+
+            if (EpicGameScanner.IsLaunchTarget(app.EpicLaunchTarget))
+            {
+                Process.Start(new ProcessStartInfo(app.EpicLaunchTarget) { UseShellExecute = true });
+                return new LaunchResult(true, new($"正在启动 {app.Name}", $"Launching {app.Name}"));
             }
 
             var working = PathUtil.DirectoryExists(app.WorkingDirectory)

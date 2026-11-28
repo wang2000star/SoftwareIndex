@@ -41,8 +41,23 @@ try {
   })
 } catch {}
 try {
+  $gameFamilies = @{}
+  try {
+    Get-AppxPackage -PackageTypeFilter Main | ForEach-Object {
+      if ($_.InstallLocation -and $_.PackageFamilyName -and
+          [IO.File]::Exists([IO.Path]::Combine($_.InstallLocation, 'MicrosoftGame.config'))) {
+        $gameFamilies[$_.PackageFamilyName] = $true
+      }
+    }
+  } catch {}
   $startApps = @(Get-StartApps | ForEach-Object {
-    [pscustomobject]@{ name = [string]$_.Name; aumid = [string]$_.AppID; isUwp = $_.AppID -like '*!*' }
+    $identity = ([string]$_.AppID).Split('!', 2)
+    [pscustomobject]@{
+      name = [string]$_.Name
+      aumid = [string]$_.AppID
+      isUwp = $identity.Length -eq 2
+      isGameHint = $identity.Length -eq 2 -and $gameFamilies.ContainsKey($identity[0])
+    }
   })
 } catch {}
 [pscustomobject]@{ shortcuts = $shortcuts; startApps = $startApps } | ConvertTo-Json -Depth 5 -Compress

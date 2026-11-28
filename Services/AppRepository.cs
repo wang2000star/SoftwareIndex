@@ -33,9 +33,9 @@ public sealed class AppRepository
         foreach (var app in Apps)
         {
             app.Aliases ??= [];
-            if (_sources is null)
+            if (_sources is null || app.GameGenres is null)
             {
-                // Version 1.0.0 wrote category overrides into the cache as well as settings.
+                // Refresh legacy classifications before applying the user's saved overrides.
                 AppEnricher.Enrich(app);
             }
             AppEnricher.EnsureEnglishDescription(app);
@@ -287,6 +287,7 @@ public sealed class AppRepository
             dataPath = DataPath,
             portable = IsPortable,
             categories = CategoryCatalog.All,
+            gameGenres = GameCatalog.Genres,
         };
     }
 

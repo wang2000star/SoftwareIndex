@@ -28,6 +28,7 @@ public sealed class RegistryAppInfo
     public string ProductName { get; set; } = "";
     public string FileDescription { get; set; } = "";
     public string LaunchTarget { get; set; } = "";
+    public string EpicLaunchTarget { get; set; } = "";
     public string LaunchKind { get; set; } = "exe";
     public string IconSource { get; set; } = "";
     public bool IsGameHint { get; set; }
@@ -48,4 +49,5 @@ public sealed class StartAppInfo
     public string Name { get; set; } = "";
     public string Aumid { get; set; } = "";
     public bool IsUwp { get; set; }
+    public bool IsGameHint { get; set; }
 }

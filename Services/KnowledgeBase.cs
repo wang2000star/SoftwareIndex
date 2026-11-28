@@ -115,6 +115,7 @@ public static class KnowledgeBase
         Add(@"docker", "dev", new("容器开发与运行平台，快速构建和隔离应用环境。", "A platform for developing, running, and isolating apps in containers."), "docker", "container", "容器");
         Add(@"\bwsl\b|ubuntu-", "dev", new("Windows 上的 Linux 子系统，可直接运行 Linux 工具链。", "The Windows Subsystem for Linux runs Linux development tools."), "wsl", "linux", "ubuntu", "子系统");
         Add(@"\bqt\b", "dev", new("跨平台 C++/QML 开发框架与工具链。", "A cross-platform C++ and QML framework and toolchain."), "qt", "c++");
+        Add(@"\bunreal\s*engine\b|\bunrealeditor(?:-win64)?\.exe\b", "dev", new("用于开发游戏和交互式 3D 内容的引擎。", "An engine for building games and interactive 3D content."), "unreal", "虚幻引擎");
         Add(@"vivado|vitis|xilinx", "dev", new("Xilinx FPGA 开发、综合与嵌入式软件工具。", "Xilinx tools for FPGA design, synthesis, and embedded development."), "xilinx", "fpga", "vivado", "vitis");
         Add(@"tex\s*live|texdoctk", "dev", new("TeX 排版系统与宏包集合，用于论文和技术文档。", "A TeX distribution and packages for typesetting technical documents."), "latex", "tex", "论文");
         Add(@"wolfram|mathematica", "study", new("Wolfram 数学计算、符号运算与知识引擎。", "Wolfram tools for numerical and symbolic computation."), "mathematica", "math", "数学");
@@ -306,7 +307,10 @@ public static class KnowledgeBase
     }.Select(rule => (rule.Item1, new Regex(rule.Item2, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)))
         .ToArray();
 
-    public static (string Category, LocalizedText Description, string[] Aliases) Classify(AppEntry app)
+    public static (string Category, LocalizedText Description, string[] Aliases) Classify(AppEntry app) =>
+        Classify(app, GameCatalog.Identify(app));
+
+    internal static (string Category, LocalizedText Description, string[] Aliases) Classify(AppEntry app, string[] gameGenres)
     {
         var identity = string.Join("|", app.Name, Path.GetFileName(app.ExePath),
             Path.GetFileName(app.LaunchTarget), app.Publisher);
@@ -314,6 +318,13 @@ public static class KnowledgeBase
         if (info is not null)
         {
             return (info.Category, info.Description, info.Aliases);
+        }
+
+        if (gameGenres.Length != 0 || app.LaunchKind == "steam" || app.EpicLaunchTarget.Length > 0 ||
+            app.InstallPath.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) ||
+            app.ExePath.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("game", CategoryFallback("game"), new[] { "游戏", "game" });
         }
 
         var metadata = string.Join(" ", app.ProductName, app.FileDescription);
@@ -333,10 +344,9 @@ public static class KnowledgeBase
             }
         }
 
-        var haystack = string.Join(" ", app.Name, app.ExePath, app.InstallPath, app.Publisher).ToLowerInvariant();
-        if (app.IsGame || app.LaunchKind == "steam" ||
-            haystack.Contains("steamapps\\common") ||
-            haystack.Contains("epic games\\") ||
+        var appText = string.Join(" ", app.Name, app.ExePath, app.InstallPath);
+        var haystack = string.Join(" ", appText, app.Publisher).ToLowerInvariant();
+        if (app.IsGame || haystack.Contains("epic games\\") ||
             haystack.Contains("\\games\\"))
         {
             return ("game", CategoryFallback("game"), new[] { "游戏", "game" });
@@ -355,11 +365,15 @@ public static class KnowledgeBase
         }
 
         Score("dev",
-            ("studio", 4), ("code", 3), ("developer", 4), ("debug", 3), ("git", 3),
+            ("code", 3), ("developer", 4), ("debug", 3), ("git", 3),
             ("python", 4), ("java", 3), ("docker", 4), ("wsl", 4), ("terminal", 2),
             ("sdk", 3), ("ide", 3), ("compiler", 4), ("qt", 2), ("anaconda", 4),
             ("nvm", 4), ("sql", 2), ("database", 2), ("unity", 3), ("unreal", 3),
             ("vivado", 5), ("vitis", 5), ("xilinx", 5), ("node", 2));
+        if (appText.Contains("studio", StringComparison.OrdinalIgnoreCase))
+        {
+            Score("dev", ("studio", 4));
+        }
         Score("ai",
             ("copilot", 5), ("chatgpt", 5), ("ollama", 5), ("lm studio", 5),
             ("comfyui", 5), ("stable diffusion", 5), ("hugging", 4), ("agent", 2),

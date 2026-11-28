@@ -36,7 +36,7 @@ public static class AppMerger
         }
 
         var registry = sources.Registry ?? [];
-        foreach (var info in registry.Where(info => PathUtil.FileExists(info.LaunchTarget)))
+        foreach (var info in registry.Where(HasRegistryLaunchTarget))
         {
             var key = AppIdentity.Key(new AppEntry
             {
@@ -48,6 +48,20 @@ public static class AppMerger
             {
                 EnrichFromRegistry(existing, info);
                 continue;
+            }
+
+            if (info.LaunchKind == "steam" || info.EpicLaunchTarget.Length > 0)
+            {
+                var gameName = NameCleaner.NormalizeName(info.Name);
+                var installPrefix = PathUtil.NormalizeTarget(info.InstallLocation) + "\\";
+                var shortcut = apps.FirstOrDefault(app => app.LaunchKind == "exe" &&
+                    PathUtil.NormalizeTarget(app.LaunchTarget).StartsWith(installPrefix, StringComparison.OrdinalIgnoreCase) &&
+                    NameCleaner.NormalizeName(app.Name) == gameName);
+                if (shortcut is not null)
+                {
+                    EnrichFromRegistry(shortcut, info);
+                    continue;
+                }
             }
 
             var app = CreateFromRegistry(info);
@@ -166,8 +180,9 @@ public static class AppMerger
             Publisher = info.Publisher,
             Version = info.Version,
             LaunchTarget = info.LaunchTarget,
+            EpicLaunchTarget = info.EpicLaunchTarget,
             LaunchKind = info.LaunchKind,
-            ExePath = info.LaunchTarget,
+            ExePath = info.LaunchKind == "exe" ? info.LaunchTarget : "",
             WorkingDirectory = ResolveFolder(info.InstallLocation, info.LaunchTarget),
             FolderPath = ResolveFolder(info.InstallLocation, info.LaunchTarget),
             InstallPath = info.InstallLocation,
@@ -183,6 +198,10 @@ public static class AppMerger
         app.Aliases.Add(app.Name);
         return app;
     }
+
+    private static bool HasRegistryLaunchTarget(RegistryAppInfo info) => info.LaunchKind == "steam"
+        ? RegistryScanner.IsSteamLaunchTarget(info.LaunchTarget)
+        : PathUtil.FileExists(info.LaunchTarget);
 
     private static void EnrichFromRegistry(AppEntry app, RegistryAppInfo info)
     {
@@ -207,6 +226,11 @@ public static class AppMerger
             app.WorkingDirectory = app.FolderPath;
         }
 
+        app.IsGame |= info.IsGameHint;
+        if (info.EpicLaunchTarget.Length > 0)
+        {
+            app.EpicLaunchTarget = info.EpicLaunchTarget;
+        }
         app.SizeBytes = Math.Max(app.SizeBytes, info.SizeBytes);
         if (string.IsNullOrWhiteSpace(app.InstalledAt))
         {
@@ -233,7 +257,7 @@ public static class AppMerger
         List<RegistryAppInfo> registry, List<StartAppInfo> startApps)
     {
         var unresolvedByName = registry
-            .Where(r => string.IsNullOrWhiteSpace(r.LaunchTarget) || !PathUtil.FileExists(r.LaunchTarget))
+            .Where(r => !HasRegistryLaunchTarget(r))
             .GroupBy(r => NameCleaner.NormalizeName(r.Name), StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Key.Length > 0 && group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.Single(), StringComparer.OrdinalIgnoreCase);
@@ -270,6 +294,7 @@ public static class AppMerger
                 InstalledAt = registryInfo?.InstallDate ?? "",
                 Source = isUwp ? "uwp" : "packaged",
                 IsStore = true,
+                IsGame = start.IsGameHint || registryInfo?.IsGameHint == true,
                 ProductName = registryInfo?.ProductName ?? "",
                 FileDescription = registryInfo?.FileDescription ?? "",
             };

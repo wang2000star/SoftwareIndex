@@ -61,6 +61,7 @@
     apps: [],
     settings: { favorites: {}, categoryOverrides: {}, recent: [], sort: "name" },
     categories: [],
+    gameGenres: new Map(),
     scanning: false,
     cachedAt: null,
     error: null,
@@ -72,6 +73,7 @@
   const ui = {
     view: "all",
     category: "all",
+    genre: "all",
     query: "",
     sort: localStorage.getItem("softindex.sort") || "name",
     selectedId: null,
@@ -92,6 +94,8 @@
   const appGrid = $("#appGrid");
   const emptyState = $("#emptyState");
   const categoryNav = $("#categoryNav");
+  const gameGenreFilter = $("#gameGenreFilter");
+  const gameGenreSelect = $("#gameGenreSelect");
   const searchInput = $("#searchInput");
   const searchClear = $("#searchClear");
   const sortSelect = $("#sortSelect");
@@ -149,6 +153,11 @@
     return categoryMeta(id).name;
   }
 
+  function genreName(id) {
+    const genre = state.gameGenres.get(id);
+    return genre ? (language === "en-US" ? genre.englishName : genre.name) : t("未细分");
+  }
+
   function favorites() {
     return state.settings && state.settings.favorites ? state.settings.favorites : {};
   }
@@ -179,6 +188,9 @@
     app.exePath = app.exePath || "";
     app.category = app.category || "other";
     app.categoryName = categoryName(app.category);
+    app._genres = app.category === "game" && Array.isArray(app.gameGenres)
+      ? app.gameGenres.filter((id) => state.gameGenres.has(id)) : [];
+    if (app.category === "game" && !app._genres.length) app._genres = ["unclassified"];
     app._name = normalize(app.name);
     app._pinyin = normalize(app.pinyin);
     app._initials = normalize(app.initials);
@@ -198,6 +210,10 @@
         app.fileDescription,
       ].join(" ")
     );
+    for (const id of app._genres) {
+      const genre = state.gameGenres.get(id);
+      if (genre) app._q += normalize([id, genre.name, genre.englishName].join(" "));
+    }
     return app;
   }
 
@@ -216,6 +232,7 @@
     state.categories = (next.categories || []).map((category) => language === "en-US"
       ? { ...category, name: category.englishName, description: category.englishDescription }
       : category);
+    state.gameGenres = new Map((next.gameGenres || []).map((genre) => [genre.id, genre]));
     state.apps = Array.isArray(next.apps) ? next.apps.map(normalizeApp) : [];
     languageSelect.value = state.settings.language || "system";
     renderLanguage();
@@ -279,6 +296,7 @@
 
   function renderAll() {
     renderSidebar();
+    renderGameGenreFilter();
     renderList();
     updateScanUI();
     renderAboutData();
@@ -321,6 +339,26 @@
     });
   }
 
+  function inGamesView() {
+    return ui.view === "category" && ui.category === "game";
+  }
+
+  function renderGameGenreFilter() {
+    gameGenreFilter.hidden = !inGamesView();
+    if (gameGenreFilter.hidden) return;
+
+    const counts = new Map();
+    for (const app of state.apps) {
+      for (const id of app._genres) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    const ids = [...state.gameGenres.keys(), "unclassified"].filter((id) => counts.has(id));
+    if (!ids.includes(ui.genre)) ui.genre = "all";
+    gameGenreSelect.innerHTML = '<option value="all">' + escapeHtml(t("全部类型")) + "</option>" +
+      ids.map((id) => '<option value="' + escapeHtml(id) + '">' +
+        escapeHtml(genreName(id)) + " (" + counts.get(id) + ")</option>").join("");
+    gameGenreSelect.value = ui.genre;
+  }
+
   function baseApps() {
     if (ui.view === "favorites") {
       const favs = favorites();
@@ -333,7 +371,8 @@
         .filter(Boolean);
     }
     if (ui.view === "category") {
-      return state.apps.filter((app) => app.category === ui.category);
+      return state.apps.filter((app) => app.category === ui.category &&
+        (ui.genre === "all" || app._genres.includes(ui.genre)));
     }
     return state.apps.slice();
   }
@@ -478,6 +517,8 @@
     appGrid.hidden = false;
     appGrid.innerHTML = currentList.map((app, index) => {
       const meta = categoryMeta(app.category);
+      const gameGenre = inGamesView() && app._genres.length
+        ? genreName(ui.genre === "all" ? app._genres[0] : ui.genre) : "";
       const fav = isFavorite(app);
       const iconFile = app.iconFile
         ? "https://icons.softindex.local/" + encodeURIComponent(app.iconFile)
@@ -504,7 +545,7 @@
         escapeHtml(appDescription(app)) + "</p></div>" +
         "</div>" +
         '<div class="app-bottom">' +
-        '<span class="app-cat"><i></i>' + escapeHtml(meta.name) + "</span>" +
+        '<span class="app-cat"><i></i><span>' + escapeHtml(gameGenre || meta.name) + "</span></span>" +
         '<div class="card-actions">' +
         '<button class="mini-btn" data-act="launch" title="' + escapeHtml(t("启动 {0}", app.name)) + '">' +
         icon("play") + escapeHtml(t("打开")) + "</button>" +
@@ -538,6 +579,11 @@
       text = t("从软件索引启动过的应用会自动出现在这里。");
       action = t("浏览全部应用");
       emptyActionMode = "all";
+    } else if (inGamesView() && ui.genre !== "all") {
+      title = t("这个游戏类型下没有应用");
+      text = t("查看全部游戏，或选择另一个类型。");
+      action = t("清除类型筛选");
+      emptyActionMode = "genre";
     } else if (ui.view === "category") {
       title = t("这个分类还没有应用");
       text = t("自动分类可能把它放到了其他分类，可以搜索软件名称，或在详情里修改分类。");
@@ -587,6 +633,7 @@
     if (app.exePath) rows.push([t("程序文件"), app.exePath, true]);
     if (app.installedAt) rows.push([t("安装日期"), app.installedAt, false]);
     if (app.isStore) rows.push([t("来源"), t("Microsoft Store / 系统应用"), false]);
+    if (app._genres.length) rows.push([t("游戏类型"), app._genres.map(genreName).join(" · "), false]);
     if (!rows.length) rows.push([t("路径"), t("该应用没有公开安装路径"), false]);
 
     const canFolder = Boolean(app.folderPath || app.exePath || app.installPath);
@@ -746,6 +793,7 @@
   function setView(view, category) {
     ui.view = view;
     ui.category = category || "all";
+    ui.genre = "all";
     ui.query = "";
     searchInput.value = "";
     renderAll();
@@ -895,6 +943,11 @@
       setView("category", button.dataset.category);
     });
 
+    gameGenreSelect.addEventListener("change", () => {
+      ui.genre = gameGenreSelect.value;
+      renderList();
+    });
+
     searchInput.addEventListener("input", () => {
       ui.query = searchInput.value;
       renderList();
@@ -981,6 +1034,10 @@
         post({ action: "rescan" });
       } else if (emptyActionMode === "all") {
         setView("all");
+      } else if (emptyActionMode === "genre") {
+        ui.genre = "all";
+        gameGenreSelect.value = "all";
+        renderList();
       } else if (ui.query) {
         ui.query = "";
         searchInput.value = "";

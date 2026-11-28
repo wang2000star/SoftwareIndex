@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.Json;
 using SoftIndex.Models;
 using SoftIndex.Services;
 using Xunit;
@@ -131,6 +132,181 @@ public sealed class InventoryTests : IDisposable
 
         Assert.Equal("game", app.Category);
         Assert.Contains(englishAlias, app.Aliases);
+    }
+
+    [Theory]
+    [InlineData("Valorant", "", "fps")]
+    [InlineData("Hearthstone", "", "card", "strategy")]
+    [InlineData("雀魂麻将", "", "tabletop", "casual")]
+    [InlineData("Apex Legends", "", "fps")]
+    [InlineData("最终幻想14", "", "mmo", "rpg")]
+    [InlineData("Hollow Knight", "", "platformer", "adventure")]
+    [InlineData("都市：天际线", "", "simulation")]
+    [InlineData("极限竞速：地平线 5", "", "racing")]
+    [InlineData("osu!", "", "rhythm")]
+    [InlineData("Battle.net", "", "launcher")]
+    [InlineData("EA app", "", "launcher")]
+    [InlineData("GOG GALAXY", "", "launcher")]
+    [InlineData("WeGame", "", "launcher")]
+    [InlineData("蒸汽平台", "", "launcher")]
+    [InlineData("HoYoPlay", "", "launcher")]
+    [InlineData("腾讯 START 云游戏", "", "launcher")]
+    [InlineData("Rockstar Games Launcher", "", "launcher")]
+    [InlineData("GeForce NOW", "", "launcher")]
+    [InlineData("Northwind", "An indie first-person shooter", "fps")]
+    [InlineData("Orchard", "A casual racing game", "casual", "racing")]
+    [InlineData("Hummingbird", "多人在线卡牌对战游戏", "card")]
+    public void GamesExposeTheirGenres(string name, string description, params string[] expected)
+    {
+        var app = new AppEntry { Name = name, FileDescription = description };
+
+        AppEnricher.Enrich(app);
+
+        Assert.Equal("game", app.Category);
+        Assert.Equal(expected, app.GameGenres);
+    }
+
+    [Fact]
+    public void GameGenreRulesDoNotTreatFpsMonitoringOrCardReadersAsGames()
+    {
+        foreach (var app in new[] {
+            new AppEntry { Name = "FPS Monitor", FileDescription = "Hardware monitoring utility" },
+            new AppEntry { Name = "Card Console", FileDescription = "USB card reader" },
+            new AppEntry { Name = "Visual Studio Code", FileDescription = "Source code editor" }
+        })
+        {
+            AppEnricher.Enrich(app);
+            Assert.NotEqual("game", app.Category);
+            Assert.Empty(app.GameGenres!);
+        }
+    }
+
+    [Fact]
+    public void StudioInPublisherNameAloneIsNotEvidenceOfDeveloperSoftware()
+    {
+        var app = new AppEntry { Name = "Fir Grove", Publisher = "Orchid Studio" };
+        Assert.Equal("other", KnowledgeBase.Classify(app).Category);
+    }
+
+    [Fact]
+    public void InstalledSteamGameWithoutKnownExecutableUsesItsLaunchId()
+    {
+        var folder = _directory.CreateSubdirectory(@"SteamLibrary\steamapps\common\Unknown Game").FullName;
+        var uri = RegistryScanner.GetSteamLaunchTarget("Steam App 12345", folder);
+        Assert.Equal("steam://rungameid/12345", uri);
+        Assert.Empty(RegistryScanner.GetSteamLaunchTarget("Steam App 12345", _directory.FullName));
+        Assert.Empty(RegistryScanner.GetSteamLaunchTarget("Steam App 0", folder));
+        Assert.Empty(RegistryScanner.GetSteamLaunchTarget("Other App 12345", folder));
+        Assert.False(RegistryScanner.IsSteamLaunchTarget("steam://store/12345"));
+        Assert.False(RegistryScanner.IsSteamLaunchTarget("steam://rungameid/12345?"));
+
+        var info = new RegistryAppInfo
+        {
+            Name = "Unknown Game",
+            InstallLocation = folder,
+            LaunchKind = "steam",
+            LaunchTarget = uri,
+        };
+        var app = Assert.Single(AppMerger.Merge(new ScanSources { Registry = [info] }));
+        Assert.Equal("game", app.Category);
+        Assert.Empty(app.GameGenres!);
+        Assert.Equal(KnowledgeBase.CategoryFallback("game").Chinese, app.Description);
+        Assert.Equal(uri, app.LaunchTarget);
+        Assert.Equal(folder, app.FolderPath);
+        Assert.Empty(app.ExePath);
+
+        var executable = Path.Combine(folder, "game.exe");
+        File.WriteAllBytes(executable, []);
+        var shortcut = new ShortcutInfo { Name = info.Name, TargetPath = executable };
+        var merged = Assert.Single(AppMerger.Merge(new ScanSources { Shortcuts = [shortcut], Registry = [info] }));
+        Assert.Equal("game", merged.Category);
+        Assert.Equal(executable, merged.LaunchTarget);
+        Assert.Equal(AppIdentity.CreateId(new AppEntry { LaunchTarget = executable }), merged.Id);
+    }
+
+    [Theory]
+    [InlineData("Orchard", "Orchard", @"bin\game.exe", false, true)]
+    [InlineData("Orchard", "Orchard", @"bin\game.exe", true, false)]
+    [InlineData("OrchardDLC", "Orchard", @"bin\game.exe", false, false)]
+    [InlineData("UE_5.7", "UE_5.7", @"bin\game.exe", false, false)]
+    [InlineData("Orchard", "Orchard", @"..\outside.exe", false, false)]
+    public void EpicManifestsIndexOnlyCompletedGames(string artifact, string mainArtifact, string executable,
+        bool incomplete, bool expected)
+    {
+        var location = _directory.CreateSubdirectory("Orchard").FullName;
+        var bin = Directory.CreateDirectory(Path.Combine(location, "bin"));
+        var game = Path.Combine(bin.FullName, "game.exe");
+        File.WriteAllBytes(game, []);
+        CreateExe("outside.exe");
+        var manifest = JsonSerializer.SerializeToElement(new
+        {
+            DisplayName = "Orchard",
+            AppName = artifact,
+            MainGameAppName = mainArtifact,
+            InstallLocation = location,
+            LaunchExecutable = executable,
+            CatalogNamespace = "orchard-releases",
+            CatalogItemId = "0412",
+            bIsIncompleteInstall = incomplete,
+        });
+
+        var parsed = EpicGameScanner.ReadManifest(manifest);
+
+        if (!expected)
+        {
+            Assert.Null(parsed);
+            return;
+        }
+        var entry = Assert.IsType<RegistryAppInfo>(parsed);
+        var shortcut = new ShortcutInfo { Name = "Orchard", TargetPath = game };
+        var app = Assert.Single(AppMerger.Merge(new ScanSources { Registry = [entry], Shortcuts = [shortcut] }));
+        Assert.Equal(game, app.LaunchTarget);
+        Assert.Equal("game", app.Category);
+        Assert.Equal("com.epicgames.launcher://apps/orchard-releases%3A0412%3AOrchard?action=launch&silent=true",
+            app.EpicLaunchTarget);
+        Assert.True(EpicGameScanner.IsLaunchTarget(app.EpicLaunchTarget));
+        Assert.False(EpicGameScanner.IsLaunchTarget(app.EpicLaunchTarget + "&other=1"));
+    }
+
+    [Fact]
+    public void MicrosoftGameMarkerClassifiesAnUnfamiliarPackagedGame()
+    {
+        var inventory = WindowsInventoryScanner.ParseOutput("""
+            {"shortcuts":[],"startApps":[
+              {"name":"Unknown title","aumid":"Game.Orchard_ab12!Game","isUwp":true,"isGameHint":true},
+              {"name":"Unknown tool","aumid":"Tool.Orchard_ab12!App","isUwp":true}
+            ]}
+            """);
+
+        var apps = AppMerger.Merge(new ScanSources { Shortcuts = inventory.Shortcuts, StartApps = inventory.StartApps });
+        Assert.Equal("game", Assert.Single(apps, app => app.Name == "Unknown title").Category);
+        Assert.Equal("system", Assert.Single(apps, app => app.Name == "Unknown tool").Category);
+    }
+
+    [Fact]
+    public void LoadingAnOlderIndexUpdatesGameGenresAndKeepsManualCategory()
+    {
+        var store = new DataStore(_directory.FullName);
+        Assert.True(store.SaveCache(new CacheDocument
+        {
+            Apps =
+            [
+                new() { Id = "auto", Name = "炉石传说", Category = "other" },
+                new() { Id = "manual", Name = "雀魂麻将", Category = "dev" },
+            ],
+            Sources = new ScanSources(),
+        }));
+        Assert.True(store.SaveSettings(new AppSettings { CategoryOverrides = { ["manual"] = "study" } }));
+
+        var repository = new AppRepository(store, _ => [], _ => Task.FromResult(new InventoryResult([], [])));
+
+        var automatic = Assert.Single(repository.Apps, app => app.Id == "auto");
+        Assert.Equal("game", automatic.Category);
+        Assert.Contains("card", automatic.GameGenres!);
+        var manual = Assert.Single(repository.Apps, app => app.Id == "manual");
+        Assert.Equal("study", manual.Category);
+        Assert.Equal("game", repository.SetCategory(manual.Id, "auto")?.Category);
+        Assert.Contains("tabletop", manual.GameGenres!);
     }
 
     private string CreateExe(string name)

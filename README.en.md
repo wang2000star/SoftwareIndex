@@ -35,6 +35,8 @@ Press **Ctrl+K** to focus search. Try an app name such as “Chrome,” a keywor
 
 To move an app to another category, open its details and choose a category. Select **Automatic** to restore automatic classification. Language changes use the same favorites, history, and category settings.
 
+Open **Games** to filter by genre, such as first-person shooters, card games, casual games, strategy, role-playing, or racing. A game can appear under several genres. Games with insufficient local information appear under **Unclassified**. SoftwareIndex reads Steam installation records, local Epic Games Launcher manifests, and accessible Xbox or Microsoft Store game markers. It also recognizes Windows clients such as WeGame and HoYoPlay.
+
 ## Build from source
 
 Install the .NET 10 SDK and PowerShell 7. Building the installer also requires Inno Setup 6.7 or later.

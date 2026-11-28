@@ -7,6 +7,9 @@ namespace SoftIndex.Services;
 
 public static class RegistryScanner
 {
+    private const string SteamRegistryPrefix = "Steam App ";
+    private const string SteamLaunchPrefix = "steam://rungameid/";
+
     private static readonly string[] UninstallPaths =
     {
         @"Software\Microsoft\Windows\CurrentVersion\Uninstall",
@@ -46,7 +49,10 @@ public static class RegistryScanner
             }
         }
 
-        return succeeded ? entries : null;
+        if (!succeeded) return null;
+
+        entries.AddRange(EpicGameScanner.Scan(cancellationToken));
+        return entries;
     }
 
     private static bool ReadKey(RegistryHive hive, RegistryView view, string path,
@@ -154,7 +160,13 @@ public static class RegistryScanner
                         (productName, fileDescription, _) = PathUtil.GetVersionInfo(launchTarget);
                     }
 
-                    var isGame = LooksLikeGame(displayName, installLocation, publisher);
+                    var steamTarget = GetSteamLaunchTarget(subName, installLocation);
+                    if (launchTarget.Length == 0 && steamTarget.Length > 0)
+                    {
+                        launchTarget = steamTarget;
+                        launchKind = "steam";
+                    }
+                    var isGame = steamTarget.Length > 0 || LooksLikeGame(displayName, installLocation, publisher);
                     var info = new RegistryAppInfo
                     {
                         Name = displayName,
@@ -186,6 +198,32 @@ public static class RegistryScanner
 
         return succeeded;
     }
+
+    internal static string GetSteamLaunchTarget(string keyName, string installLocation)
+    {
+        if (!keyName.StartsWith(SteamRegistryPrefix, StringComparison.OrdinalIgnoreCase) ||
+            !uint.TryParse(keyName.AsSpan(SteamRegistryPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var appId) ||
+            appId == 0 || !PathUtil.DirectoryExists(installLocation))
+        {
+            return "";
+        }
+
+        var common = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(installLocation));
+        var steamapps = common is null ? null : Path.GetDirectoryName(common);
+        if (!string.Equals(Path.GetFileName(common), "common", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(Path.GetFileName(steamapps), "steamapps", StringComparison.OrdinalIgnoreCase))
+        {
+            return "";
+        }
+
+        return SteamLaunchPrefix + appId.ToString(CultureInfo.InvariantCulture);
+    }
+
+    internal static bool IsSteamLaunchTarget(string target) =>
+        target.StartsWith(SteamLaunchPrefix, StringComparison.OrdinalIgnoreCase) &&
+        target.AsSpan(SteamLaunchPrefix.Length).IndexOfAnyExceptInRange('0', '9') == -1 &&
+        uint.TryParse(target.AsSpan(SteamLaunchPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out var appId) &&
+        appId > 0;
 
     private static bool IsRegistryReadError(Exception error) =>
         error is IOException or UnauthorizedAccessException or System.Security.SecurityException;

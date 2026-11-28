@@ -680,6 +680,27 @@ svg {
   font-size: 12px;
 }
 
+.genre-filter:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.genre-filter select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 1px solid #343d52;
+  border-radius: 6px;
+  background: #171b25;
+  color: var(--text);
+  font: inherit;
+}
+
 .page-stats {
   display: flex;
   align-items: center;
@@ -938,6 +959,11 @@ svg {
   border-radius: 50%;
   background: currentColor;
   flex: none;
+}
+
+.app-cat > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .card-actions {

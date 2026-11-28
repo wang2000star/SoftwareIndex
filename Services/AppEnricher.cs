@@ -44,8 +44,10 @@ public static class AppEnricher
                      LooksLikeGame(app.Name, app.InstallPath, app.ExePath, app.Publisher) ||
                      app.LaunchKind == "steam";
 
-        var (category, description, knowledgeAliases) = KnowledgeBase.Classify(app);
+        var gameGenres = GameCatalog.Identify(app);
+        var (category, description, knowledgeAliases) = KnowledgeBase.Classify(app, gameGenres);
         app.Category = CategoryCatalog.Exists(category) ? category : "other";
+        app.GameGenres = app.Category == "game" ? gameGenres : [];
         app.Description = description.Chinese;
         app.EnglishDescription = description.English;
 
