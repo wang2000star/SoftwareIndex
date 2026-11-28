@@ -93,6 +93,8 @@ public static class KnowledgeBase
 
     static KnowledgeBase()
     {
+        Add(@"雀魂|\bmahjong[\s_-]*soul\b", "game", new("多人在线日式麻将游戏。", "An online multiplayer Japanese mahjong game."), "雀魂麻将", "雀魂麻將", "Mahjong Soul", "麻雀", "麻将");
+        Add(@"炉石传说|爐石傳說|爐石戰記|\bhearthstone\b", "game", new("暴雪出品的策略卡牌对战游戏。", "Blizzard's strategy card game."), "炉石传说", "爐石戰記", "Hearthstone", "卡牌");
         Add(@"deepseek\s*harness|\bdsh\b", "ai", new("本地 AI 编程助手与智能工作台，支持对话和代码任务。", "A local AI coding workspace for chat and coding tasks."), "deepseek", "dsh", "ai");
         Add(@"\bdoubao\b|豆包", "ai", new("字节跳动 AI 助手，可用于对话、写作、翻译和问答。", "ByteDance's AI assistant for chat, writing, translation, and questions."), "doubao", "ai", "聊天");
         Add(@"\btrae\b", "ai", new("AI 编程 IDE，支持智能补全、代码生成与项目开发。", "An AI-assisted IDE with code completion, generation, and project tools."), "trae", "ai", "ide");

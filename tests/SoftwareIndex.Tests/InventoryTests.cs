@@ -112,6 +112,27 @@ public sealed class InventoryTests : IDisposable
         Assert.Equal(expectedCategory, KnowledgeBase.Classify(app).Category);
     }
 
+    [Theory]
+    [InlineData("雀魂麻将", "client.exe", "Catfood Studio", "", "Mahjong Soul")]
+    [InlineData("雀魂麻將(MahjongSoul)", "client.exe", "Catfood Studio", "", "Mahjong Soul")]
+    [InlineData("Mahjong Soul", "client.exe", "Yostar", "", "Mahjong Soul")]
+    [InlineData("Game Client", "MahjongSoul.exe", "Catfood Studio", "", "Mahjong Soul")]
+    [InlineData("炉石传说", "client.exe", "Blizzard Entertainment", "", "Hearthstone")]
+    [InlineData("爐石戰記", "client.exe", "Blizzard Entertainment", "", "Hearthstone")]
+    [InlineData("Hearthstone", "client.exe", "Blizzard Entertainment", "", "Hearthstone")]
+    [InlineData("Game Client", "Hearthstone.exe", "Blizzard Entertainment", "", "Hearthstone")]
+    [InlineData("Game Client", "client.exe", "Catfood Studio", "Mahjong Soul", "Mahjong Soul")]
+    public void EnrichmentRecognizesKnownGames(string name, string executable, string publisher, string productName,
+        string englishAlias)
+    {
+        var app = new AppEntry { Name = name, ExePath = executable, Publisher = publisher, ProductName = productName };
+
+        AppEnricher.Enrich(app);
+
+        Assert.Equal("game", app.Category);
+        Assert.Contains(englishAlias, app.Aliases);
+    }
+
     private string CreateExe(string name)
     {
         var path = Path.Combine(_directory.FullName, name);
