@@ -9,6 +9,16 @@ public static class AppMerger
         @"(command\s*prompt|命令提示符|powershell|native\s*tools|cross\s*tools|developer\s*command|git\s*bash|git\s*cmd|anaconda\s*prompt|visual\s*studio\s*installer|maintenance\s*tool|install\s*release|uninstall|卸载)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
+    private static readonly Regex QuarkStartArguments = new(
+        @"^\s*(?:--launch-from=startmenu\s+--brand-clouddrive|--brand-clouddrive\s+--launch-from=startmenu)\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex InstallerSuffix = new(
+        @"(?:^|[\s_-])(?:setup|installer)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ArchitectureSuffix = new(
+        @"(?:[._-]?x?(?:64|86)|[._-]?32)(?=\.exe$)", RegexOptions.CultureInvariant);
+
     public static List<AppEntry> Merge(ScanSources sources)
     {
         var apps = new List<AppEntry>();
@@ -38,11 +48,12 @@ public static class AppMerger
         var registry = sources.Registry ?? [];
         foreach (var info in registry.Where(HasRegistryLaunchTarget))
         {
-            var key = AppIdentity.Key(new AppEntry
+            var registryIdentity = new AppEntry
             {
                 LaunchKind = info.LaunchKind,
                 LaunchTarget = info.LaunchTarget,
-            });
+            };
+            var key = AppIdentity.Key(registryIdentity);
 
             if (byKey.TryGetValue(key, out var existing))
             {
@@ -50,21 +61,76 @@ public static class AppMerger
                 continue;
             }
 
+            if (info.LaunchKind == "exe")
+            {
+                var name = NameCleaner.NormalizeName(NameCleaner.Clean(info.Name));
+                var candidates = apps.Where(app => (app.Source is "startmenu" or "startmenu+registry") &&
+                    NameCleaner.NormalizeName(app.Name) == name &&
+                    IsEquivalentLauncher(app, info)).Take(2).ToArray();
+                if (candidates.Length == 1)
+                {
+                    var shortcut = candidates[0];
+                    var registryId = AppIdentity.CreateId(registryIdentity);
+                    if (PathUtil.NormalizeTarget(shortcut.LaunchTarget) == PathUtil.NormalizeTarget(info.LaunchTarget))
+                    {
+                        shortcut.MergedAppIds.Add(shortcut.Id);
+                        shortcut.Id = registryId;
+                    }
+                    else
+                    {
+                        shortcut.MergedAppIds.Add(registryId);
+                    }
+                    EnrichFromRegistry(shortcut, info);
+                    byKey[key] = shortcut;
+                    continue;
+                }
+            }
+
             if (info.LaunchKind == "steam" || info.EpicLaunchTarget.Length > 0)
             {
                 var gameName = NameCleaner.NormalizeName(info.Name);
                 var installPrefix = PathUtil.NormalizeTarget(info.InstallLocation) + "\\";
-                var shortcut = apps.FirstOrDefault(app => app.LaunchKind == "exe" &&
+                var candidates = apps.Where(app => app.LaunchKind == "exe" &&
                     PathUtil.NormalizeTarget(app.LaunchTarget).StartsWith(installPrefix, StringComparison.OrdinalIgnoreCase) &&
-                    NameCleaner.NormalizeName(app.Name) == gameName);
-                if (shortcut is not null)
+                    NameCleaner.NormalizeName(app.Name) == gameName).Take(2).ToArray();
+                if (candidates.Length == 1)
                 {
+                    var shortcut = candidates[0];
+                    shortcut.MergedAppIds.Add(AppIdentity.CreateId(registryIdentity));
                     EnrichFromRegistry(shortcut, info);
+                    byKey[key] = shortcut;
                     continue;
                 }
             }
 
             var app = CreateFromRegistry(info);
+            if (info.LaunchKind == "exe" && IsRegistryInstaller(info))
+            {
+                var stem = InstallerSuffix.Replace(Path.GetFileNameWithoutExtension(info.LaunchTarget), "").Trim();
+                var target = Path.Combine(PathUtil.DirectoryOf(info.LaunchTarget), stem + ".exe");
+                if (stem.Length == 0 || !PathUtil.FileExists(target) || JunkFilter.IsJunkTarget(target))
+                {
+                    continue;
+                }
+
+                var installerId = app.Id;
+                app.LaunchTarget = app.ExePath = app.IconSource = target;
+                app.Id = AppIdentity.CreateId(app);
+                var (productName, fileDescription, _) = PathUtil.GetVersionInfo(target);
+                app.ProductName = productName;
+                app.FileDescription = fileDescription;
+                app.MergedAppIds.Add(installerId);
+
+                var appKey = AppIdentity.Key(app);
+                if (byKey.TryGetValue(appKey, out existing))
+                {
+                    existing.MergedAppIds.Add(installerId);
+                    EnrichFromRegistry(existing, info);
+                    byKey[key] = existing;
+                    continue;
+                }
+                byKey[appKey] = app;
+            }
             byKey[key] = app;
             apps.Add(app);
         }
@@ -134,7 +200,6 @@ public static class AppMerger
             ExePath = target,
             IconSource = icon,
             Source = "startmenu",
-            IsGame = LooksLikeGame(name, working, target, ""),
         };
         app.Id = AppIdentity.CreateId(app);
         app.Aliases.Add(name);
@@ -209,7 +274,10 @@ public static class AppMerger
         {
             app.Publisher = info.Publisher;
         }
-        if (string.IsNullOrWhiteSpace(app.Version))
+        if (!string.IsNullOrWhiteSpace(info.Version) &&
+            (string.IsNullOrWhiteSpace(app.Version) ||
+            (Version.TryParse(info.Version, out var incomingVersion) &&
+                Version.TryParse(app.Version, out var currentVersion) && incomingVersion > currentVersion)))
         {
             app.Version = info.Version;
         }
@@ -281,7 +349,7 @@ public static class AppMerger
             {
                 Name = NameCleaner.Clean(registryInfo?.Name ?? start.Name),
                 Publisher = registryInfo?.Publisher ?? "",
-                Version = registryInfo?.Version ?? "",
+                Version = string.IsNullOrWhiteSpace(start.Version) ? registryInfo?.Version ?? "" : start.Version,
                 LaunchTarget = start.Aumid,
                 LaunchKind = "appsfolder",
                 IconSource = !string.IsNullOrWhiteSpace(registryInfo?.IconSource) && PathUtil.FileExists(registryInfo.IconSource)
@@ -430,12 +498,69 @@ public static class AppMerger
         return "";
     }
 
-    private static bool LooksLikeGame(string name, string folder, string target, string publisher)
+    private static bool IsEquivalentLauncher(AppEntry shortcut, RegistryAppInfo info)
     {
-        var text = $"{name} {folder} {target} {publisher}".ToLowerInvariant();
-        return text.Contains("steamapps\\common") ||
-               text.Contains("epic games\\") ||
-               text.Contains("\\games\\") ||
-               text.Contains("游戏");
+        var shortcutPath = PathUtil.NormalizeTarget(shortcut.LaunchTarget);
+        var registryPath = PathUtil.NormalizeTarget(info.LaunchTarget);
+        var shortcutFile = Path.GetFileName(shortcutPath);
+        var registryFile = Path.GetFileName(registryPath);
+        var arguments = shortcut.Arguments.Trim();
+        var startMenuMarker = arguments.Equals("--source-shortcut-location=start-menu", StringComparison.OrdinalIgnoreCase);
+        if (shortcutPath == registryPath)
+        {
+            return shortcutFile switch
+            {
+                "quark_cloud_drive.exe" => QuarkStartArguments.IsMatch(arguments),
+                "chrome.exe" or "msedge.exe" => startMenuMarker,
+                "samsungmagician.exe" => arguments.Equals("--disable-gpu-sandbox", StringComparison.OrdinalIgnoreCase),
+                _ => false,
+            };
+        }
+
+        var shortcutDirectory = Path.GetDirectoryName(shortcutPath);
+        var registryDirectory = Path.GetDirectoryName(registryPath);
+        if (registryDirectory == shortcutDirectory && arguments.Length == 0)
+        {
+            return (shortcutFile, registryFile) is ("wiztree64.exe", "wiztree.exe") or
+                ("truecrypt.exe", "truecrypt setup.exe") or ("veracrypt.exe", "veracrypt setup.exe") ||
+                (IsArchitectureVariant(shortcutFile, registryFile) && HaveMatchingExecutableMetadata(shortcutPath, registryPath));
+        }
+
+        if (registryDirectory is null || Path.GetDirectoryName(registryDirectory) != shortcutDirectory ||
+            !Version.TryParse(Path.GetFileName(registryDirectory), out _))
+        {
+            return false;
+        }
+
+        return (shortcutFile, registryFile) switch
+        {
+            ("msedge.exe", "msedge.exe") => arguments.Length == 0 || startMenuMarker,
+            ("ablaucher.exe", "backupper.exe") => arguments.Length == 0,
+            _ => arguments.Length == 0 && shortcutFile == registryFile &&
+                shortcutDirectory == PathUtil.NormalizeTarget(info.InstallLocation) &&
+                HaveMatchingExecutableMetadata(shortcutPath, registryPath),
+        };
     }
+
+    private static bool IsArchitectureVariant(string shortcutFile, string registryFile)
+    {
+        var shortcutBase = ArchitectureSuffix.Replace(shortcutFile, "");
+        return shortcutBase == ArchitectureSuffix.Replace(registryFile, "") && shortcutFile != registryFile;
+    }
+
+    private static bool HaveMatchingExecutableMetadata(string shortcutPath, string registryPath)
+    {
+        var shortcut = PathUtil.GetExecutableMetadata(shortcutPath);
+        var registry = PathUtil.GetExecutableMetadata(registryPath);
+        return Matches(shortcut.OriginalFileName, registry.OriginalFileName) &&
+            Matches(shortcut.ProductName, registry.ProductName) &&
+            Matches(shortcut.CompanyName, registry.CompanyName);
+
+        static bool Matches(string? left, string? right) =>
+            !string.IsNullOrWhiteSpace(left) && string.Equals(left.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsRegistryInstaller(RegistryAppInfo info) =>
+        InstallerSuffix.IsMatch(Path.GetFileNameWithoutExtension(info.LaunchTarget)) &&
+        InstallerSuffix.IsMatch(info.FileDescription.Trim());
 }

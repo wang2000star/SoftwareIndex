@@ -29,6 +29,7 @@
     copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1"/>',
     check: '<polyline points="4 12 9 17 20 6"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8h.01"/>',
+    review: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/>',
     database: '<ellipse cx="12" cy="5.5" rx="8" ry="3.2"/><path d="M4 5.5v6c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-6"/><path d="M4 11.5v6c0 1.8 3.6 3.2 8 3.2s8-1.4 8-3.2v-6"/>',
     lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/>',
     maximize: '<rect x="5" y="5" width="14" height="14" rx="1"/>',
@@ -77,17 +78,17 @@
     query: "",
     sort: localStorage.getItem("softindex.sort") || "name",
     selectedId: null,
+    reviewChoices: new Map(),
   };
 
   let currentList = [];
+  let approximateSearch = false;
   let progress = { percent: 0, message: null };
   let hasState = false;
-  let firstScanFinished = false;
   let lastErrorShown = "";
   let lastSettingsWarning = "";
   let drawerCloseTimer = 0;
   let detailClickTimer = 0;
-  let toastTimer = 0;
   let emptyActionMode = "clear";
 
   const $ = (selector) => document.querySelector(selector);
@@ -129,13 +130,6 @@
       .replace(/'/g, "&#39;");
   }
 
-  function normalize(value) {
-    return String(value ?? "")
-      .normalize("NFKC")
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, "");
-  }
-
   function firstChar(name) {
     const chars = Array.from(String(name || "?").trim());
     return chars.length ? chars[0].toUpperCase() : "?";
@@ -175,6 +169,10 @@
     return reason ? t(reason) : "";
   }
 
+  function needsReview(app) {
+    return !state.settings.categoryOverrides[app.id] && categoryReviewReasons.has(app.categoryReviewReason);
+  }
+
   function favorites() {
     return state.settings && state.settings.favorites ? state.settings.favorites : {};
   }
@@ -208,35 +206,11 @@
     app._genres = app.category === "game" && Array.isArray(app.gameGenres)
       ? app.gameGenres.filter((id) => state.gameGenres.has(id)) : [];
     if (app.category === "game" && !app._genres.length) app._genres = ["unclassified"];
-    app._name = normalize(app.name);
-    app._pinyin = normalize(app.pinyin);
-    app._initials = normalize(app.initials);
-    const purposeTerms = Array.isArray(app.searchPurposeTerms) ? app.searchPurposeTerms : [];
-    const searchableNames = [app.name, app.productName, app.pinyin, ...app.aliases, ...purposeTerms];
-    app._fuzzyTerms = [...new Set(searchableNames.flatMap((value) => {
-      const text = String(value ?? "");
-      return [normalize(text), ...text.split(/[^\p{L}\p{N}]+/u).map(normalize)];
-    }))].filter((term) => term.length >= 2).map((term) => Array.from(term));
-    app._q = normalize(
-      app.searchKey ||
-      [
-        app.name,
-        app.aliases.join(" "),
-        app.publisher,
-        app.description,
-        app.englishDescription,
-        app.categoryName,
-        app.pinyin,
-        app.initials,
-        app.installPath,
-        app.productName,
-        app.fileDescription,
-      ].join(" ")
-    );
-    for (const id of app._genres) {
+    const genreTerms = app._genres.flatMap((id) => {
       const genre = state.gameGenres.get(id);
-      if (genre) app._q += normalize([id, genre.name, genre.englishName].join(" "));
-    }
+      return genre ? [id, genre.name, genre.englishName] : ["未细分", "unclassified"];
+    });
+    app._search = AppSearch.index(app, genreTerms);
     return app;
   }
 
@@ -257,6 +231,10 @@
       : category);
     state.gameGenres = new Map((next.gameGenres || []).map((genre) => [genre.id, genre]));
     state.apps = Array.isArray(next.apps) ? next.apps.map(normalizeApp) : [];
+    const pending = new Set(state.apps.filter(needsReview).map(app => app.id));
+    for (const id of ui.reviewChoices.keys()) {
+      if (!pending.has(id)) ui.reviewChoices.delete(id);
+    }
     languageSelect.value = state.settings.language || "system";
     renderLanguage();
     state.scanning = Boolean(next.scanning);
@@ -266,12 +244,7 @@
     state.dataPath = next.dataPath || state.dataPath;
     state.portable = Boolean(next.portable);
 
-    if (!state.scanning && state.apps.length > 0) {
-      firstScanFinished = true;
-      if (progress.percent < 100) progress = { percent: 100, message: null };
-    } else if (!state.scanning && state.error) {
-      firstScanFinished = true;
-    }
+    if (!state.scanning && state.apps.length > 0) progress = { percent: 100, message: null };
 
     if (ui.view === "category" && !state.categories.some((c) => c.id === ui.category)) {
       ui.view = "all";
@@ -339,6 +312,9 @@
     $("#countAll").textContent = String(apps.length);
     $("#countFavorites").textContent = String(apps.filter((app) => favs[app.id]).length);
     $("#countRecent").textContent = String(apps.filter((app) => recentIds.has(app.id)).length);
+    const reviewCount = apps.filter(needsReview).length;
+    $("#countReview").textContent = String(reviewCount);
+    $("#countReview").classList.toggle("has-pending", reviewCount > 0);
     $("#categoryCount").textContent = String(state.categories.filter((c) => counts[c.id] > 0).length);
 
     categoryNav.innerHTML = state.categories.map((category) => {
@@ -383,6 +359,7 @@
   }
 
   function baseApps() {
+    if (ui.view === "review") return state.apps.filter(needsReview);
     if (ui.view === "favorites") {
       const favs = favorites();
       return state.apps.filter((app) => favs[app.id]);
@@ -400,91 +377,16 @@
     return state.apps.slice();
   }
 
-  function searchScore(app, query) {
-    const q = normalize(query);
-    if (!q) return 0;
-
-    const name = app._name;
-    let score = -1;
-    if (name === q) score = 1000;
-    else if (app._initials === q) score = 760;
-    else if (name.startsWith(q)) score = 700;
-    else if (name.includes(q)) score = 540;
-    else if (app._pinyin === q) score = 500;
-    else if (app._pinyin.startsWith(q)) score = 460;
-    else if (app._q.includes(q)) score = 220;
-
-    if (score >= 0) {
-      if (isFavorite(app)) score += 8;
-      return score;
-    }
-
-    const tokens = String(query)
-      .toLowerCase()
-      .split(/\s+/)
-      .map(normalize)
-      .filter(Boolean);
-    if (tokens.length > 1 && tokens.every((token) => app._q.includes(token))) {
-      return 160;
-    }
-    return -1;
-  }
-
-  function editDistance(query, term) {
-    let previous = Array.from({ length: term.length + 1 }, (_, index) => index);
-    let twoRowsBack = [];
-    for (let row = 1; row <= query.length; row++) {
-      const current = [row];
-      for (let column = 1; column <= term.length; column++) {
-        current[column] = Math.min(
-          current[column - 1] + 1,
-          previous[column] + 1,
-          previous[column - 1] + (query[row - 1] === term[column - 1] ? 0 : 1)
-        );
-        if (row > 1 && column > 1 && query[row - 1] === term[column - 2] && query[row - 2] === term[column - 1]) {
-          current[column] = Math.min(current[column], twoRowsBack[column - 2] + 1);
-        }
-      }
-      twoRowsBack = previous;
-      previous = current;
-    }
-    return previous[term.length];
-  }
-
-  function approximateMatches(list, query, collator) {
-    const normalized = normalize(query);
-    const letters = Array.from(normalized);
-    const shortHan = /^\p{Script=Han}{2}$/u.test(normalized);
-    if ((!shortHan && letters.length < 3) || letters.length > 48) return [];
-
-    const limit = letters.length >= 7 ? 2 : 1;
-    return list.map((app) => {
-      let nearest = limit + 1;
-      for (const term of app._fuzzyTerms) {
-        const difference = Math.abs(letters.length - term.length);
-        if (difference > limit || (letters.length <= 3 && difference !== 0)) continue;
-        nearest = Math.min(nearest, editDistance(letters, term));
-        if (nearest === 1) break;
-      }
-      return { app, nearest };
-    }).filter((result) => result.nearest <= limit)
-      .sort((a, b) => a.nearest - b.nearest || collator.compare(a.app.name, b.app.name))
-      .map((result) => result.app);
-  }
-
   function sortApps(list, query) {
+    const collator = new Intl.Collator(language, { sensitivity: "base", numeric: true });
+    if (query) {
+      const results = AppSearch.search(list, query, collator, isFavorite);
+      approximateSearch = results.approximate;
+      return results.apps;
+    }
+    approximateSearch = false;
     const ranks = recentRank();
     const categoryOrder = new Map(state.categories.map((c, index) => [c.id, index]));
-    const collator = new Intl.Collator(language, { sensitivity: "base", numeric: true });
-
-    if (query) {
-      const matches = list
-        .map((app) => ({ app, score: searchScore(app, query) }))
-        .filter((item) => item.score >= 0)
-        .sort((a, b) => b.score - a.score || collator.compare(a.app.name, b.app.name))
-        .map((item) => item.app);
-      return matches.length ? matches : approximateMatches(list, query, collator);
-    }
 
     if (ui.view === "recent") return list;
 
@@ -509,7 +411,7 @@
 
   function visibleApps() {
     const query = ui.query.trim();
-    const searchAll = query && !(inGamesView() && ui.genre !== "all");
+    const searchAll = query && ui.view !== "review" && !(inGamesView() && ui.genre !== "all");
     return sortApps(searchAll ? state.apps : baseApps(), query);
   }
 
@@ -519,9 +421,12 @@
     renderGrid();
 
     searchClear.hidden = !ui.query;
+    searchInput.placeholder = t(ui.view === "review" ? "搜索待确认的应用" : searchInput.dataset.i18nPlaceholder);
     sortSelect.value = ui.sort;
-    $("#footerCount").textContent =
-      t("显示 {0} / {1} 个", currentList.length, state.apps.length);
+    $("#footerCount").textContent = t("显示 {0} / {1} 个", currentList.length,
+      ui.view === "review" ? state.apps.filter(needsReview).length : state.apps.length);
+    $(".content-footer > span").textContent = t(ui.view === "review"
+      ? "点击应用名称查看详情" : "双击卡片可快速启动 · 所有操作都在本机完成");
   }
 
   function renderHeader() {
@@ -531,9 +436,13 @@
     let subtitle = "";
 
     if (query) {
-      eyebrow = t("搜索");
-      title = t("搜索结果");
+      eyebrow = t(ui.view === "review" ? "待确认" : "搜索");
+      title = t(approximateSearch ? "近似匹配" : "搜索结果");
       subtitle = t("找到 {0} 个与「{1}」相关的应用", currentList.length, query);
+    } else if (ui.view === "review") {
+      eyebrow = t("分类");
+      title = t("待确认");
+      subtitle = t("选择合适的分类并确认。重新扫描时会保留你的选择。");
     } else if (ui.view === "favorites") {
       eyebrow = t("我的收藏");
       title = t("收藏的应用");
@@ -567,7 +476,40 @@
       : relativeTime(state.cachedAt);
   }
 
+  function launchEntryLabel(app) {
+    const target = app.launchTarget || "";
+    if (app.launchKind === "appsfolder") {
+      const site = /^([a-z0-9.-]+\.[a-z]{2,})-[a-f0-9]{8}_/i.exec(target);
+      return site ? site[1] : target;
+    }
+    const parts = target.split(/[\\/]/);
+    const pathLabel = parts.length <= 3 ? target : [parts[0], "…", ...parts.slice(-2)].join("\\");
+    return [pathLabel, app.arguments].filter(Boolean).join(" ");
+  }
+
+  function categoryOptions(selected) {
+    return state.categories.map(category =>
+      '<option value="' + escapeHtml(category.id) + '"' + (category.id === selected ? " selected" : "") +
+      ">" + escapeHtml(category.name) + "</option>"
+    ).join("");
+  }
+
+  function reviewRow(app, iconHtml, entryInfo) {
+    const label = entryInfo || app.publisher || appDescription(app);
+    const selected = ui.reviewChoices.get(app.id) || app.category;
+    return '<article class="review-row" data-id="' + escapeHtml(app.id) + '">' +
+      '<button class="review-details" data-act="detail" title="' + escapeHtml(t("查看 {0} 的详情", app.name)) + '">' +
+      iconHtml + '<span class="app-copy"><span class="app-name">' + escapeHtml(app.name) + '</span>' +
+      '<span class="app-entry-label" title="' + escapeHtml(label) + '">' + escapeHtml(label) + '</span></span></button>' +
+      '<p class="review-reason">' + escapeHtml(categoryReviewMessage(app)) + '</p>' +
+      '<div class="review-actions"><select class="review-select" data-act="review-select" aria-label="' +
+      escapeHtml(t("为 {0} 选择分类", app.name)) + '">' + categoryOptions(selected) + '</select>' +
+      '<button type="button" class="confirm-category" data-act="confirm-category" aria-label="' +
+      escapeHtml(t("确认 {0} 的分类", app.name)) + '">' + icon("check") + escapeHtml(t("确认")) + '</button></div></article>';
+  }
+
   function renderGrid() {
+    appGrid.classList.toggle("review-list", ui.view === "review");
     if (!currentList.length) {
       appGrid.innerHTML = "";
       appGrid.hidden = true;
@@ -582,11 +524,19 @@
 
     emptyState.hidden = true;
     appGrid.hidden = false;
+    const nameCounts = new Map();
+    for (const app of state.apps) {
+      const name = app.name.trim().normalize("NFKC").toLowerCase();
+      nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+    }
     appGrid.innerHTML = currentList.map((app, index) => {
       const meta = categoryMeta(app.category);
       const gameGenre = inGamesView() && app._genres.length
         ? genreName(ui.genre === "all" ? app._genres[0] : ui.genre) : "";
       const reviewMessage = categoryReviewMessage(app);
+      const sharedName = nameCounts.get(app.name.trim().normalize("NFKC").toLowerCase()) > 1;
+      const entryLabel = sharedName ? launchEntryLabel(app) : "";
+      const entryInfo = [app.version ? t("版本 {0}", app.version) : "", entryLabel].filter(Boolean).join(" · ");
       const fav = isFavorite(app);
       const iconFile = app.iconFile
         ? "https://icons.softindex.local/" + encodeURIComponent(app.iconFile)
@@ -597,19 +547,24 @@
         ? '<img src="' + iconFile + '" alt="" loading="lazy" draggable="false">'
         : "";
       const letterStyle = iconFile ? "" : "display:grid";
+      const iconHtml = '<span class="app-icon-wrap">' + img +
+        '<span class="icon-letter" style="' + letterStyle + '">' + letter + "</span></span>";
+      if (ui.view === "review") return reviewRow(app, iconHtml, entryInfo);
       return (
         '<article class="app-card" data-id="' + escapeHtml(app.id) + '" tabindex="0"' +
         ' style="--i:' + Math.min(index, 24) + ";--cat-color:" + meta.color + '"' +
-        ' aria-label="' + escapeHtml(app.name) + (language === "en-US" ? ", " : "，") + escapeHtml(appDescription(app)) + '">' +
+        ' aria-label="' + escapeHtml([app.name, entryInfo, appDescription(app)].filter(Boolean).join(language === "en-US" ? ", " : "，")) + '">' +
         '<button class="fav-btn' + (fav ? " is-active" : "") + '" data-act="favorite" title="' +
         escapeHtml(t(fav ? "取消收藏" : "收藏")) + '" aria-label="' + escapeHtml(t(fav ? "取消收藏" : "收藏")) + '">' +
         icon("star") + "</button>" +
         '<div class="app-main" data-act="detail">' +
-        '<div class="app-icon-wrap">' + img +
-        '<span class="icon-letter" style="' + letterStyle + '">' + letter + "</span>" +
-        "</div>" +
+        iconHtml +
         '<div class="app-copy"><h3 class="app-name" title="' + escapeHtml(app.name) + '">' +
-        escapeHtml(app.name) + '</h3><p class="app-desc" title="' + escapeHtml(appDescription(app)) + '">' +
+        escapeHtml(app.name) + '</h3>' +
+        (entryInfo ? '<p class="app-entry-label" title="' +
+          escapeHtml(entryLabel ? [entryInfo, app.launchTarget, app.arguments].filter(Boolean).join(" · ") : entryInfo) +
+          '">' + escapeHtml(entryInfo) + '</p>' : '') +
+        '<p class="app-desc" title="' + escapeHtml(appDescription(app)) + '">' +
         escapeHtml(appDescription(app)) + "</p></div>" +
         "</div>" +
         '<div class="app-bottom">' +
@@ -639,7 +594,14 @@
     let text = t("换一个关键词试试，或者重新扫描本机软件。");
     let action = t("清空筛选");
 
-    if (query) {
+    const reviewed = ui.view === "review" && !state.apps.some(needsReview) && !state.scanning && !state.error;
+    $(".empty-graphic").innerHTML = icon(reviewed ? "check" : "box");
+    if (reviewed) {
+      title = t("没有待确认的分类");
+      text = t("需要核对的应用会出现在这里。你随时可以在应用详情里修改分类。");
+      action = t("查看全部应用");
+      emptyActionMode = "all";
+    } else if (query) {
       title = t("没有找到相关软件");
       text = t("没有找到与「{0}」匹配的软件。可以试试软件名、拼音首字母或功能关键词。", query);
       action = t("清空搜索");
@@ -703,24 +665,20 @@
 
     const rows = [];
     if (app.publisher) rows.push([t("发布者"), app.publisher, false]);
-    if (app.version) rows.push([t("版本"), app.version, false]);
+    rows.push([t("版本"), app.version || t("未读取到版本号"), false]);
     if (app.folderPath) rows.push([t("安装目录"), app.folderPath, true]);
     if (app.exePath) rows.push([t("程序文件"), app.exePath, true]);
+    if (app.launchKind === "appsfolder" && app.launchTarget) rows.push([t("应用标识"), app.launchTarget, true]);
+    if (app.arguments) rows.push([t("启动参数"), app.arguments, false]);
     if (app.installedAt) rows.push([t("安装日期"), app.installedAt, false]);
     if (app.isStore) rows.push([t("来源"), t("Microsoft Store / 系统应用"), false]);
     if (app._genres.length) rows.push([t("游戏类型"), app._genres.map(genreName).join(" · "), false]);
-    if (!rows.length) rows.push([t("路径"), t("该应用没有公开安装路径"), false]);
 
     const canFolder = Boolean(app.folderPath || app.exePath || app.installPath);
     const categoryOverride = state.settings.categoryOverrides[app.id];
     const reviewMessage = categoryReviewMessage(app);
-    const options = ['<option value="auto"' + (categoryOverride ? '' : ' selected') + '>' + escapeHtml(t("自动判断")) + '</option>']
-      .concat(state.categories.map((category) =>
-        '<option value="' + escapeHtml(category.id) + '"' +
-        (category.id === categoryOverride ? " selected" : "") + ">" +
-        escapeHtml(category.name) + "</option>"
-      ))
-      .join("");
+    const options = '<option value="auto"' + (categoryOverride ? '' : ' selected') + '>' +
+      escapeHtml(t("自动判断")) + '</option>' + categoryOptions(categoryOverride);
 
     detailContent.dataset.id = app.id;
     detailContent.innerHTML =
@@ -780,21 +738,31 @@
   }
 
   function openDetail(id, focusCategory = false) {
+    if (!state.apps.some(app => app.id === id)) return;
     ui.selectedId = id;
     clearTimeout(drawerCloseTimer);
     detailDrawer.hidden = false;
     drawerBackdrop.hidden = false;
     renderDetail();
+    detailDrawer.scrollTop = 0;
+    $(".app-body").inert = true;
     requestAnimationFrame(() => {
       if (ui.selectedId !== id) return;
       detailDrawer.classList.add("is-open");
       drawerBackdrop.classList.add("is-open");
       if (focusCategory) $("#detailCategory")?.focus();
+      else detailContent.querySelector('[data-act="close"]')?.focus({ preventScroll: true });
     });
   }
 
   function closeDetail() {
+    const id = ui.selectedId;
     ui.selectedId = null;
+    $(".app-body").inert = false;
+    if (id) {
+      const row = appGrid.querySelector('[data-id="' + CSS.escape(id) + '"]');
+      (row?.querySelector(".review-details") || row || searchInput).focus({ preventScroll: true });
+    }
     detailDrawer.classList.remove("is-open");
     drawerBackdrop.classList.remove("is-open");
     clearTimeout(drawerCloseTimer);
@@ -857,7 +825,7 @@
     $("#aboutMode").textContent = state.portable ? t("便携版") : t("安装版");
   }
 
-  function toast(message, type) {
+  function toast(message, type, undo) {
     if (!message) return;
     const stack = $("#toastStack");
     const node = document.createElement("div");
@@ -869,11 +837,19 @@
       node.classList.add("is-leaving");
       window.setTimeout(() => node.remove(), 220);
     };
-    window.setTimeout(remove, 3400);
+    if (undo) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = t("撤销");
+      button.addEventListener("click", () => { undo(); remove(); }, { once: true });
+      node.appendChild(button);
+    }
+    window.setTimeout(remove, undo ? 6500 : 3400);
     while (stack.children.length > 4) stack.firstElementChild.remove();
   }
 
   function setView(view, category) {
+    clearTimeout(detailClickTimer);
     ui.view = view;
     ui.category = category || "all";
     ui.genre = "all";
@@ -968,6 +944,11 @@
 
       case "appUpdated": {
         if (msg.app) {
+          const id = msg.app.id;
+          const position = currentList.findIndex(item => item.id === id);
+          const reviewing = ui.view === "review" && msg.categoryOverride && position >= 0;
+          const restoreFocus = reviewing && appGrid.contains(document.activeElement);
+          ui.reviewChoices.delete(id);
           const index = state.apps.findIndex((item) => item.id === msg.app.id);
           if (index >= 0) state.apps[index] = normalizeApp(msg.app);
           if (msg.categoryOverride) {
@@ -976,7 +957,19 @@
             delete state.settings.categoryOverrides[msg.app.id];
           }
           renderAll();
-          toast(t("分类已更新"), "success");
+          if (restoreFocus) {
+            const next = appGrid.children[Math.min(position, currentList.length - 1)];
+            (next?.querySelector(".review-select") || $("#emptyAction")).focus();
+          }
+          if (reviewing) {
+            toast(t("已将 {0} 归入「{1}」", msg.app.name, categoryName(msg.categoryOverride)), "success", () => {
+              if (state.settings.categoryOverrides[id] === msg.categoryOverride) {
+                post({ action: "setCategory", id, category: "auto" });
+              }
+            });
+          } else {
+            toast(t("分类已更新"), "success");
+          }
         }
         break;
       }
@@ -1034,9 +1027,11 @@
     searchInput.addEventListener("input", () => {
       ui.query = searchInput.value;
       renderList();
+      $("#content").scrollTop = 0;
     });
 
     searchInput.addEventListener("keydown", (event) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.key === "Enter") {
         if (currentList.length) openDetail(currentList[0].id);
       } else if (event.key === "Escape") {
@@ -1071,12 +1066,26 @@
       if (!state.scanning) post({ action: "rescan" });
     });
 
+    appGrid.addEventListener("change", (event) => {
+      if (!event.target.matches(".review-select")) return;
+      ui.reviewChoices.set(event.target.closest(".review-row").dataset.id, event.target.value);
+    });
+
     appGrid.addEventListener("click", (event) => {
-      const card = event.target.closest(".app-card");
+      const card = event.target.closest(".app-card, .review-row");
       if (!card) return;
       const id = card.dataset.id;
       const actionNode = event.target.closest("[data-act]");
       const action = actionNode ? actionNode.dataset.act : "detail";
+      if (card.classList.contains("review-row")) {
+        if (action === "confirm-category") {
+          if (event.detail > 1) return;
+          post({ action: "setCategory", id, category: card.querySelector(".review-select").value });
+        } else if (action === "detail") {
+          openDetail(id, true);
+        }
+        return;
+      }
       if (action === "launch") {
         launchApp(id);
       } else if (action === "folder") {
@@ -1105,9 +1114,8 @@
 
     appGrid.addEventListener("keydown", (event) => {
       const card = event.target.closest(".app-card");
-      if (!card) return;
+      if (!card || event.target.closest("button, select")) return;
       if (event.key === "Enter" || event.key === " ") {
-        if (event.target.closest(".category-review")) return;
         event.preventDefault();
         openDetail(card.dataset.id);
       } else if (event.key.toLowerCase() === "l" && event.ctrlKey) {
@@ -1176,6 +1184,16 @@
     });
 
     document.addEventListener("keydown", (event) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "Escape" && !aboutBackdrop.hidden) {
+        closeAbout();
+        return;
+      }
+      if (event.key === "Escape" && ui.selectedId) {
+        closeDetail();
+        return;
+      }
+      if (ui.selectedId || !aboutBackdrop.hidden || event.target.closest("select")) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         searchInput.focus();
@@ -1187,16 +1205,10 @@
         searchInput.focus();
         return;
       }
-      if (event.key === "Escape") {
-        if (!aboutBackdrop.hidden) {
-          closeAbout();
-        } else if (!detailDrawer.hidden) {
-          closeDetail();
-        } else if (ui.query) {
-          ui.query = "";
-          searchInput.value = "";
-          renderList();
-        }
+      if (event.key === "Escape" && ui.query) {
+        ui.query = "";
+        searchInput.value = "";
+        renderList();
       }
     });
   }

@@ -4,6 +4,8 @@ namespace SoftIndex.Models;
 
 public sealed class AppEntry
 {
+    internal List<string> MergedAppIds { get; } = [];
+
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";

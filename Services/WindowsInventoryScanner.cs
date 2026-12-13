@@ -42,8 +42,14 @@ try {
 } catch {}
 try {
   $gameFamilies = @{}
+  $packageVersions = @{}
   try {
     Get-AppxPackage -PackageTypeFilter Main | ForEach-Object {
+      $familyName = $_.PackageFamilyName
+      if ($familyName -and $_.Version -and
+          (!$packageVersions.ContainsKey($familyName) -or [version]$_.Version -gt $packageVersions[$familyName])) {
+        $packageVersions[$familyName] = [version]$_.Version
+      }
       if ($_.InstallLocation -and $_.PackageFamilyName -and
           [IO.File]::Exists([IO.Path]::Combine($_.InstallLocation, 'MicrosoftGame.config'))) {
         $gameFamilies[$_.PackageFamilyName] = $true
@@ -52,8 +58,13 @@ try {
   } catch {}
   $startApps = @(Get-StartApps | ForEach-Object {
     $identity = ([string]$_.AppID).Split('!', 2)
+    $version = ''
+    if ($identity.Length -eq 2 -and $identity[0] -notmatch '^[a-z0-9.-]+\.[a-z]{2,}-[a-f0-9]{8}_') {
+      $version = [string]$packageVersions[$identity[0]]
+    }
     [pscustomobject]@{
       name = [string]$_.Name
+      version = $version
       aumid = [string]$_.AppID
       isUwp = $identity.Length -eq 2
       isGameHint = $identity.Length -eq 2 -and $gameFamilies.ContainsKey($identity[0])

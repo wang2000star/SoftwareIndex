@@ -84,6 +84,58 @@ public sealed class SettingsTests : IDisposable
     }
 
     [Fact]
+    public void MissingSettingsRecoverBackupAndDiscardInvalidCategoryAndDuplicateHistory()
+    {
+        var store = new DataStore(_directory.FullName);
+        Assert.True(store.SaveSettings(new AppSettings
+        {
+            Favorites = { ["orchid"] = true },
+            CategoryOverrides = { ["orchid"] = "invalid" },
+            Recent = [new() { Id = "old" }, new() { Id = "OLD", UsedAt = DateTime.UnixEpoch }],
+        }));
+        File.Move(store.SettingsPath, store.SettingsPath + ".bak");
+        var saved = store.LoadSettings();
+        Assert.True(saved.Favorites["orchid"]);
+        Assert.Empty(saved.CategoryOverrides);
+        Assert.Equal(DateTime.UnixEpoch, Assert.Single(saved.Recent).UsedAt);
+        Assert.NotNull(store.SettingsLoadWarning);
+    }
+
+    [Fact]
+    public void ManualCorrectionReplacesGenericDescriptionAndSearchTermsButKeepsSpecificOnes()
+    {
+        var store = new DataStore(_directory.FullName);
+        Assert.True(store.SaveCache(new CacheDocument
+        {
+            Apps = [new() { Id = "unknown", Name = "Cloud Browser" }, new() { Id = "known", Name = "必剪" }],
+        }));
+        var repository = new AppRepository(store, _ => [], _ => Task.FromResult(new InventoryResult([], [])));
+        var changed = repository.SetCategory("unknown", "study")!;
+        Assert.Equal(KnowledgeBase.CategoryFallback("study").Chinese, changed.Description);
+        Assert.Contains("学习教育", changed.SearchKey);
+        Assert.DoesNotContain("网络工具", changed.SearchKey);
+        Assert.DoesNotContain("networking", changed.SearchKey);
+        Assert.Contains("networking", repository.SetCategory("unknown", "auto")!.SearchKey);
+        Assert.Contains("剪辑", repository.SetCategory("known", "media")!.Description);
+    }
+
+    [Fact]
+    public async Task BlockedSettingsDoNotLoseTheCacheNeededForMigration()
+    {
+        var store = new DataStore(_directory.FullName);
+        Assert.True(store.SaveCache(new CacheDocument { Apps = [new() { Id = "old", Name = "Orchid" }] }));
+        Assert.True(store.SaveSettings(new AppSettings { Favorites = { ["old"] = true } }));
+        using (File.Open(store.SettingsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var repository = new AppRepository(store, _ => [], _ => Task.FromResult(new InventoryResult([], [])));
+            await repository.RefreshAsync(null, CancellationToken.None);
+            Assert.Contains("已保留上次索引", repository.LastError);
+            Assert.Equal("old", Assert.Single(store.LoadCache()!.Apps).Id);
+        }
+        Assert.True(new DataStore(_directory.FullName).LoadSettings().Favorites["old"]);
+    }
+
+    [Fact]
     public void ReadFailureNeverOverwritesExistingSettings()
     {
         var store = new DataStore(_directory.FullName);

@@ -15,6 +15,10 @@ public static class AppEnricher
 
         app.Publisher = app.Publisher.Trim();
         app.Version = app.Version.Trim();
+        if (app.Version.Length == 0 && app.LaunchKind == "exe")
+        {
+            app.Version = PathUtil.GetExecutableMetadata(app.LaunchTarget).Version.Split('+', 2)[0];
+        }
         app.InstallPath = app.InstallPath.Trim();
         app.FolderPath = PathUtil.DirectoryExists(app.FolderPath) ? app.FolderPath : "";
         if (string.IsNullOrWhiteSpace(app.FolderPath) && PathUtil.DirectoryExists(app.InstallPath))
@@ -39,10 +43,6 @@ public static class AppEnricher
         {
             app.Id = AppIdentity.CreateId(app);
         }
-
-        app.IsGame = app.IsGame ||
-                     LooksLikeGame(app.Name, app.InstallPath, app.ExePath, app.Publisher) ||
-                     app.LaunchKind == "steam";
 
         var gameGenres = GameCatalog.Identify(app, out var matchesGameTitle);
         var (category, description, knowledgeAliases, reviewReason) = KnowledgeBase.Classify(app, gameGenres, matchesGameTitle);
@@ -96,23 +96,20 @@ public static class AppEnricher
     public static void RecalculateSearch(AppEntry app)
     {
         var category = CategoryCatalog.Get(app.Category);
-        app.SearchPurposeTerms = KnowledgeBase.GetPurposeSearchTerms(app);
-        app.SearchText = string.Join(" ",
-            app.Name,
-            string.Join(" ", app.Aliases),
-            app.Publisher,
-            app.Version,
-            category.Name,
-            category.EnglishName,
-            app.Description,
-            app.EnglishDescription,
-            app.InstallPath,
-            app.ProductName,
-            app.FileDescription,
-            string.Join(" ", app.SearchPurposeTerms)).Trim();
+        var purposes = KnowledgeBase.GetPurposeSearchTerms(app);
+        var romanized = app.Aliases.Concat(purposes)
+            .Where(term => term != app.Name && ContainsChinese(term))
+            .Distinct().Select(term => KnowledgeBase.ToPinyin(term).Pinyin);
+        app.SearchPurposeTerms = purposes.Concat(romanized).Where(term => term.Length > 1)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         (app.Pinyin, app.Initials) = KnowledgeBase.ToPinyin(app.Name);
-        app.SearchKey = KnowledgeBase.NormalizeForSearch(
-            app.SearchText + " " + app.Pinyin + " " + app.Initials);
+        string[] fields = [app.Name, .. app.Aliases, app.Publisher, app.Version, category.Name, category.EnglishName,
+            app.Description, app.EnglishDescription, app.InstallPath, app.ProductName, app.FileDescription,
+            .. app.SearchPurposeTerms, app.Pinyin, app.Initials];
+        app.SearchText = string.Join(" ", fields);
+        // Preserve field boundaries so "alpha" + "beta" cannot match "habe".
+        app.SearchKey = string.Join(" ", fields.Select(KnowledgeBase.NormalizeForSearch)
+            .Where(term => term.Length > 0).Distinct());
     }
 
     private static string CleanDisplayName(string name)
@@ -127,12 +124,4 @@ public static class AppEnricher
         return !string.IsNullOrWhiteSpace(text) && text.Any(c => c >= 0x4E00 && c <= 0x9FFF);
     }
 
-    private static bool LooksLikeGame(string name, string installPath, string exePath, string publisher)
-    {
-        var text = $"{name} {installPath} {exePath} {publisher}".ToLowerInvariant();
-        return text.Contains("steamapps\\common") ||
-               text.Contains("epic games\\") ||
-               text.Contains("\\games\\") ||
-               text.Contains("游戏");
-    }
 }

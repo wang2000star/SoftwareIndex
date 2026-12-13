@@ -166,7 +166,6 @@ public static class RegistryScanner
                         launchTarget = steamTarget;
                         launchKind = "steam";
                     }
-                    var isGame = steamTarget.Length > 0 || LooksLikeGame(displayName, installLocation, publisher);
                     var info = new RegistryAppInfo
                     {
                         Name = displayName,
@@ -180,7 +179,7 @@ public static class RegistryScanner
                         LaunchTarget = launchTarget,
                         LaunchKind = launchKind,
                         IconSource = iconSource,
-                        IsGameHint = isGame,
+                        IsGameHint = steamTarget.Length > 0,
                     };
 
                     entries.Add(info);
@@ -388,16 +387,6 @@ public static class RegistryScanner
         return normalized.StartsWith(@"c:\windows", StringComparison.OrdinalIgnoreCase) ||
                normalized.Contains(@"\windowsapps", StringComparison.OrdinalIgnoreCase) ||
                normalized.StartsWith(@"c:\program files\windowsapps", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool LooksLikeGame(string name, string installLocation, string publisher)
-    {
-        var text = $"{name} {installLocation} {publisher}".ToLowerInvariant();
-        return text.Contains("steamapps\\common") ||
-               text.Contains("steam") ||
-               text.Contains("epic games") ||
-               text.Contains("\\games\\") ||
-               text.Contains("游戏");
     }
 
     private static string ResolveFolder(string installLocation, string exePath)

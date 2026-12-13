@@ -45,6 +45,301 @@ public sealed class InventoryTests : IDisposable
         Assert.Equal(AppIdentity.CreateId(new AppEntry { LaunchTarget = one, LaunchKind = "exe" }), merged.Id);
     }
 
+    [Fact]
+    public async Task QuarkRegistryAndStartMenuEntriesMergeWithLaunchArgumentsAndSettings()
+    {
+        var executable = CreateExe("quark_cloud_drive.exe");
+        const string arguments = "--launch-from=startmenu --brand-clouddrive";
+        var shortcutId = AppIdentity.CreateId(new AppEntry { LaunchTarget = executable, Arguments = arguments });
+        var registryId = AppIdentity.CreateId(new AppEntry { LaunchTarget = executable });
+        var shortcut = new ShortcutInfo { Name = "夸克网盘", TargetPath = executable, Arguments = arguments };
+        var otherShortcut = new ShortcutInfo { Name = "夸克网盘", TargetPath = executable, Arguments = "--profile alternate" };
+        var registry = new RegistryAppInfo { Name = "夸克网盘", LaunchTarget = executable, Publisher = "Quark" };
+        var store = new DataStore(_directory.FullName);
+        var usedAt = DateTime.UtcNow;
+        Assert.True(store.SaveSettings(new AppSettings
+        {
+            Favorites = { [shortcutId] = true },
+            CategoryOverrides = { [shortcutId] = "office" },
+            Recent = [new() { Id = shortcutId, UsedAt = usedAt }, new() { Id = registryId, UsedAt = usedAt.AddDays(-1) }],
+        }));
+        var repository = new AppRepository(store, _ => [registry],
+            _ => Task.FromResult(new InventoryResult([shortcut, otherShortcut], [])));
+
+        await repository.RefreshAsync(null, CancellationToken.None);
+
+        Assert.Equal(2, repository.Apps.Count);
+        var merged = Assert.Single(repository.Apps, app => app.Id == registryId);
+        Assert.Equal(arguments, merged.Arguments);
+        Assert.Equal("Quark", merged.Publisher);
+        Assert.Equal("startmenu+registry", merged.Source);
+        Assert.Contains(repository.Apps, app => app.Arguments == otherShortcut.Arguments);
+        Assert.Equal("office", merged.Category);
+        var settings = store.LoadSettings();
+        Assert.True(settings.Favorites[registryId]);
+        Assert.False(settings.Favorites.ContainsKey(shortcutId));
+        Assert.Equal("office", settings.CategoryOverrides[registryId]);
+        var recent = Assert.Single(settings.Recent);
+        Assert.Equal(registryId, recent.Id);
+        Assert.Equal(usedAt, recent.UsedAt);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MergesEveryRegisteredVersionAndMigratesBothIds(bool reverseRegistryOrder)
+    {
+        const string name = "Microsoft Edge";
+        var executable = CreateExe("msedge.exe");
+        var older = CreateExe(@"1.2.0\msedge.exe");
+        var newer = CreateExe(@"1.3.0\msedge.exe");
+        var id = AppIdentity.CreateId(new AppEntry { LaunchTarget = executable });
+        var olderId = AppIdentity.CreateId(new AppEntry { LaunchTarget = older });
+        var newerId = AppIdentity.CreateId(new AppEntry { LaunchTarget = newer });
+        List<RegistryAppInfo> registry =
+        [
+            new() { Name = name, LaunchTarget = older, Version = "1.2.0" },
+            new() { Name = name, LaunchTarget = newer, Version = "1.3.0" },
+        ];
+        if (reverseRegistryOrder) registry.Reverse();
+
+        var store = new DataStore(_directory.FullName);
+        var usedAt = DateTime.UtcNow;
+        Assert.True(store.SaveSettings(new AppSettings
+        {
+            Favorites = { [olderId] = true, [newerId] = true },
+            CategoryOverrides = { [newerId] = "office" },
+            Recent = [new() { Id = olderId, UsedAt = usedAt }, new() { Id = newerId, UsedAt = usedAt.AddDays(-1) }],
+        }));
+        var repository = new AppRepository(store, _ => registry,
+            _ => Task.FromResult(new InventoryResult([new() { Name = name, TargetPath = executable }], [])));
+
+        await repository.RefreshAsync(null, CancellationToken.None);
+
+        var merged = Assert.Single(repository.Apps);
+        Assert.Equal(id, merged.Id);
+        Assert.Equal(executable, merged.LaunchTarget);
+        Assert.Equal("1.3.0", merged.Version);
+        Assert.Equal("office", merged.Category);
+        var settings = store.LoadSettings();
+        Assert.Equal(new KeyValuePair<string, bool>(id, true), Assert.Single(settings.Favorites));
+        Assert.Equal(new KeyValuePair<string, string>(id, "office"), Assert.Single(settings.CategoryOverrides));
+        var recent = Assert.Single(settings.Recent);
+        Assert.Equal(id, recent.Id);
+        Assert.Equal(usedAt, recent.UsedAt);
+    }
+
+    [Fact]
+    public async Task KeepsPreviousIndexUntilMergedSettingsCanBeSaved()
+    {
+        const string name = "夸克网盘";
+        var executable = CreateExe("quark_cloud_drive.exe");
+        const string arguments = "--launch-from=startmenu --brand-clouddrive";
+        var oldId = AppIdentity.CreateId(new AppEntry { LaunchTarget = executable, Arguments = arguments });
+        var id = AppIdentity.CreateId(new AppEntry { LaunchTarget = executable });
+        var store = new DataStore(_directory.FullName);
+        Assert.True(store.SaveSettings(new AppSettings { Favorites = { [oldId] = true } }));
+        Assert.True(store.SaveCache(new CacheDocument
+        {
+            Apps = [new() { Id = oldId, Name = name, LaunchTarget = executable, Arguments = arguments }],
+        }));
+        var repository = new AppRepository(store, _ => [new() { Name = name, LaunchTarget = executable }],
+            _ => Task.FromResult(new InventoryResult([new() { Name = name, TargetPath = executable, Arguments = arguments }], [])));
+
+        using (File.Open(store.SettingsPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            await repository.RefreshAsync(null, CancellationToken.None);
+        }
+
+        Assert.Contains("已保留上次索引", repository.LastError);
+        Assert.Equal(oldId, Assert.Single(repository.Apps).Id);
+        Assert.Equal(oldId, Assert.Single(store.LoadCache()!.Apps).Id);
+        Assert.True(store.LoadSettings().Favorites[oldId]);
+
+        await repository.RefreshAsync(null, CancellationToken.None);
+
+        Assert.Null(repository.LastError);
+        Assert.Equal(id, Assert.Single(repository.Apps).Id);
+        Assert.True(store.LoadSettings().Favorites[id]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SteamEntryMergesOnlyWhenThereIsOneMatchingExecutable(bool multipleProfiles)
+    {
+        const string game = "Lantern Game";
+        const string uri = "steam://rungameid/12345";
+        var executable = CreateExe("Lantern.exe");
+        var shortcuts = new List<ShortcutInfo> { new() { Name = game, TargetPath = executable } };
+        if (multipleProfiles)
+        {
+            shortcuts.Add(new() { Name = game, TargetPath = executable, Arguments = "--profile alternate" });
+        }
+        var sources = new ScanSources
+        {
+            Shortcuts = shortcuts,
+            Registry = [new() { Name = game, LaunchKind = "steam", LaunchTarget = uri, InstallLocation = _directory.FullName }],
+        };
+
+        var apps = AppMerger.Merge(sources);
+
+        if (multipleProfiles)
+        {
+            Assert.Equal(3, apps.Count);
+            Assert.Contains(apps, app => app.LaunchTarget == uri);
+            Assert.Contains(apps, app => app.Arguments == "--profile alternate");
+        }
+        else
+        {
+            var app = Assert.Single(apps);
+            Assert.Equal(executable, app.LaunchTarget);
+            Assert.Contains(AppIdentity.CreateId(new AppEntry { LaunchKind = "steam", LaunchTarget = uri }), app.MergedAppIds);
+        }
+    }
+
+    [Theory]
+    [InlineData("Samsung Magician", "SamsungMagician.exe", "SamsungMagician.exe", "--disable-gpu-sandbox", true)]
+    [InlineData("WizTree", "WizTree64.exe", "WizTree.exe", "", true)]
+    [InlineData("WizTree", "WizTree64.exe", @"Separate\WizTree.exe", "", false)]
+    [InlineData("Microsoft Edge", "msedge.exe", @"158.0.4370.45\msedge.exe", "--source-shortcut-location=start-menu", true)]
+    [InlineData("Google Chrome", "chrome.exe", "chrome.exe", "--profile-directory=Work", false)]
+    [InlineData("Google Chrome", "chrome.exe", "chrome.exe", "--source-shortcut-location=start-menu", true)]
+    [InlineData("Backup", "ABLaucher.exe", @"6.10.1\Backupper.exe", "", true)]
+    [InlineData("VeraCrypt", "VeraCrypt.exe", "VeraCrypt Setup.exe", "", true)]
+    [InlineData("TrueCrypt", "TrueCrypt.exe", "TrueCrypt Setup.exe", "", true)]
+    [InlineData("Orchid", "Orchid.exe", @"1.2.3\Orchid.exe", "", false)]
+    public void MergesOnlyEquivalentLaunchers(string name, string shortcutPath, string registryPath, string arguments, bool merge)
+    {
+        var shortcut = CreateExe(shortcutPath);
+        var target = CreateExe(registryPath);
+        var apps = AppMerger.Merge(new ScanSources
+        {
+            Registry = [new() { Name = name == "WizTree" ? "WizTree v4.23" : name, LaunchTarget = target }],
+            Shortcuts = [new() { Name = name, TargetPath = shortcut, Arguments = arguments }],
+        });
+
+        Assert.Equal(merge ? 1 : 2, apps.Count);
+        if (merge)
+        {
+            var app = Assert.Single(apps);
+            Assert.Equal(shortcut, app.LaunchTarget);
+            Assert.Equal(arguments, app.Arguments);
+        }
+    }
+
+    [Theory]
+    [InlineData("Lantern64.exe", "Lantern.exe", true, true)]
+    [InlineData("Lantern.exe", @"4.2.0\Lantern.exe", true, true)]
+    [InlineData("Lantern.exe", @"4.2.0\Lantern.exe", false, false)]
+    [InlineData("Lantern.exe", @"Separate\Lantern.exe", true, false)]
+    public void NewProductsCanBeMergedUsingExecutableMetadata(string shortcutFile, string registryFile,
+        bool sameMetadata, bool merge)
+    {
+        var shortcut = CreateExe(shortcutFile);
+        var registry = CreateExe(registryFile);
+        var assembly = typeof(AppMerger).Assembly.Location;
+        File.Copy(assembly, shortcut, overwrite: true);
+        if (sameMetadata) File.Copy(assembly, registry, overwrite: true);
+        var apps = AppMerger.Merge(new ScanSources
+        {
+            Shortcuts = [new() { Name = "Lantern", TargetPath = shortcut }],
+            Registry = [new() { Name = "Lantern", LaunchTarget = registry, InstallLocation = _directory.FullName }],
+        });
+
+        Assert.Equal(merge ? 1 : 2, apps.Count);
+        if (merge) Assert.Equal(shortcut, Assert.Single(apps).LaunchTarget);
+    }
+
+    [Fact]
+    public void ReadsVersionFromExecutableWhenTheRegistryVersionIsMissing()
+    {
+        var executable = CreateExe("Lantern.exe");
+        File.Copy(typeof(AppMerger).Assembly.Location, executable, overwrite: true);
+        var app = new AppEntry { Name = "Lantern", LaunchTarget = executable };
+        AppEnricher.Enrich(app);
+        Assert.Equal(AppRepository.AppVersion, app.Version);
+        app.Version = "4.2.1";
+        AppEnricher.Enrich(app);
+        Assert.Equal("4.2.1", app.Version);
+    }
+
+    [Fact]
+    public void PackagedAppsUseTheScannedPackageVersion()
+    {
+        var inventory = WindowsInventoryScanner.ParseOutput("""
+            {"shortcuts":[],"startApps":[{"name":"Lantern","aumid":"Example.Lantern_abcd!App","isUwp":true,"version":"4.2.1.0"}]}
+            """);
+        var app = Assert.Single(AppMerger.Merge(new ScanSources { StartApps = inventory.StartApps }));
+        Assert.Equal("4.2.1.0", app.Version);
+    }
+
+    [Theory]
+    [InlineData("Community", "")]
+    [InlineData("VideoAtlas", "")]
+    [InlineData("Steamship", "")]
+    [InlineData("Orchid", @"C:\Games\Orchid\orchid.exe")]
+    [InlineData("Orchid", @"C:\Tools\Google Chrome\orchid.exe")]
+    public void StrayFragmentsAndParentFoldersDoNotClassifyUnknownProducts(string name, string path)
+    {
+        var app = new AppEntry { Name = name, ExePath = path, LaunchTarget = path };
+
+        Assert.Equal("other", KnowledgeBase.Classify(app).Category);
+    }
+
+    [Fact]
+    public void RegistryInstallerIsNotShownAsAnApplication()
+    {
+        var installer = CreateExe("Orchid Setup.exe");
+        var apps = AppMerger.Merge(new ScanSources
+        {
+            Registry = [new() { Name = "Orchid", LaunchTarget = installer, FileDescription = "Orchid Setup" }],
+        });
+        Assert.Empty(apps);
+    }
+
+    [Fact]
+    public void RegistryInstallerResolvesToTheInstalledProgramBesideIt()
+    {
+        var installer = CreateExe("Docker Desktop Installer.exe");
+        var target = CreateExe("Docker Desktop.exe");
+        var app = Assert.Single(AppMerger.Merge(new ScanSources
+        {
+            Registry = [new() { Name = "Docker Desktop", LaunchTarget = installer, FileDescription = "Docker Desktop Installer" }],
+        }));
+        Assert.Equal(target, app.LaunchTarget);
+        Assert.Equal("dev", app.Category);
+    }
+
+    [Theory]
+    [InlineData("Wolfram 14.2 Kernel", "WolframKernel.exe", "study", "命令行计算内核")]
+    [InlineData("Wolfram 14.2", "WolframNB.exe", "study", "交互式笔记本")]
+    [InlineData("VeraCryptExpander", "VeraCryptExpander.exe", "security", "容量")]
+    [InlineData("Mathcha Online", "", "office", "数学文档编辑器")]
+    public void RelatedToolsHaveTheirOwnPurpose(string name, string target, string category, string description)
+    {
+        var info = KnowledgeBase.Classify(new AppEntry { Name = name, LaunchTarget = target });
+        Assert.Equal(category, info.Category);
+        Assert.Contains(description, info.Description.Chinese);
+    }
+
+    [Theory]
+    [InlineData("RecoveryDrive", @"C:\Windows\system32\RecoveryDrive.exe", "system", "系统恢复")]
+    [InlineData("SiliconCloud", "cloud.siliconflow.cn-9C7EC7CD_f3dyqbv611xwc!App", "ai", "大模型")]
+    [InlineData("Northwind Cloud", "", "other", "")]
+    [InlineData("Orchid Cloud Drive", "", "cloud", "")]
+    public void CloudAndDriveNeedStorageContext(string name, string launchTarget, string category, string searchTerm)
+    {
+        var app = new AppEntry { Name = name, LaunchTarget = launchTarget };
+        AppEnricher.Enrich(app);
+        Assert.Equal(category, app.Category);
+        if (searchTerm.Length > 0)
+        {
+            Assert.Empty(app.CategoryReviewReason!);
+            Assert.Contains(searchTerm, app.SearchKey);
+        }
+    }
+
     [Theory]
     [InlineData("""{"shortcuts":[],"startApps":null}""", true, false)]
     [InlineData("""{"shortcuts":null,"startApps":[]}""", false, true)]
@@ -117,12 +412,13 @@ public sealed class InventoryTests : IDisposable
     [InlineData("Hearthstone", "", "", "", false, "game", "")]
     [InlineData("Dahlia", "", "", "A lightweight PDF reader", false, "office", "")]
     [InlineData("Dahlia", "", "Docker Desktop", "", false, "dev", "")]
-    [InlineData("Dahlia", "Visual Studio Team", "", "", false, "dev", "publisher")]
-    [InlineData("Dahlia", "", "", "Works with Docker", false, "dev", "indirect")]
+    [InlineData("Dahlia", "Visual Studio Team", "", "", false, "other", "insufficient")]
+    [InlineData("Dahlia", "", "", "Works with Docker", false, "other", "insufficient")]
     [InlineData("Research Compiler", "", "", "", false, "dev", "keywords")]
-    [InlineData("Cloud Browser", "", "", "", false, "network", "closeScores")]
+    [InlineData("Cloud Browser", "", "", "", false, "network", "keywords")]
+    [InlineData("Browser Download", "", "", "", false, "other", "closeScores")]
     [InlineData("Dahlia", "", "", "A word processor and a screen recorder", false, "other", "conflictingMetadata")]
-    [InlineData("Dahlia", "", "", "", true, "system", "storeOnly")]
+    [InlineData("Dahlia", "", "", "", true, "other", "storeOnly")]
     [InlineData("Dahlia", "", "", "", false, "other", "insufficient")]
     public void ClassificationReviewReflectsTheEvidence(string name, string publisher, string productName,
         string description, bool isStore, string category, string reason)
@@ -168,6 +464,63 @@ public sealed class InventoryTests : IDisposable
 
         Assert.Contains(chinese, app.SearchKey);
         Assert.Contains(english, app.SearchKey);
+    }
+
+    [Fact]
+    public void SearchTermsSupportPurposePinyinAndRespectFieldBoundaries()
+    {
+        var app = new AppEntry { Name = "Bcut" };
+        AppEnricher.Enrich(app);
+        Assert.Contains("jianji", app.SearchPurposeTerms);
+        Assert.Contains("bijian", app.SearchKey);
+        var split = new AppEntry { Name = "Northwind Video", ProductName = "Editor" };
+        AppEnricher.Enrich(split);
+        Assert.NotEqual("design", split.Category);
+        Assert.DoesNotContain("剪辑", split.SearchKey);
+        Assert.DoesNotContain("videoeditor", split.SearchKey);
+    }
+
+    [Theory]
+    [InlineData("Aster Photo Editor", "design", "修图")]
+    [InlineData("Orchid Password Manager", "security", "密码管理")]
+    [InlineData("Orchid Video Editor", "design", "剪辑")]
+    [InlineData("Northwind Remote Desktop", "network", "远程控制")]
+    [InlineData("Orchid Cloud Storage", "cloud", "网盘")]
+    [InlineData("Orchid Puzzle Game", "game", "游戏")]
+    [InlineData("Disk Cleanup", "system", "磁盘清理")]
+    [InlineData("WordPad", "office", "写字板")]
+    [InlineData("Notepad++", "dev", "代码编辑")]
+    [InlineData("Notepad", "system", "记事本")]
+    [InlineData("Inno Setup", "dev", "打包")]
+    [InlineData("Qwen Studio", "ai", "智能助手")]
+    [InlineData("F1®车队经理2024", "game", "游戏")]
+    [InlineData("Clash Royale", "game", "游戏")]
+    public void ExplicitAppNamesProvideUsefulEvidence(string name, string category, string term)
+    {
+        var app = new AppEntry { Name = name };
+        AppEnricher.Enrich(app);
+        Assert.Equal(category, app.Category);
+        Assert.Empty(app.CategoryReviewReason!);
+        Assert.Contains(term, app.SearchKey);
+    }
+
+    [Theory]
+    [InlineData("Banking Portal", "study")]
+    [InlineData("Overclock", "system")]
+    [InlineData("Orchid Store", "system")]
+    public void UnrelatedProductsDoNotMatchBrandFragments(string name, string incorrect)
+    {
+        Assert.NotEqual(incorrect, KnowledgeBase.Classify(new AppEntry { Name = name }).Category);
+    }
+
+    [Fact]
+    public void OfficeAppsDoNotInheritOtherAppsAliases()
+    {
+        var excel = new AppEntry { Name = "Excel", ExePath = "EXCEL.EXE" };
+        AppEnricher.Enrich(excel);
+        Assert.Contains("电子表格", excel.Description);
+        Assert.DoesNotContain("ppt", excel.Aliases);
+        Assert.DoesNotContain("word", excel.Aliases);
     }
 
     [Fact]
@@ -349,7 +702,7 @@ public sealed class InventoryTests : IDisposable
         var game = Assert.Single(apps, app => app.Name == "Unknown title");
         Assert.Equal("game", game.Category);
         Assert.Empty(game.CategoryReviewReason!);
-        Assert.Equal("system", Assert.Single(apps, app => app.Name == "Unknown tool").Category);
+        Assert.Equal("other", Assert.Single(apps, app => app.Name == "Unknown tool").Category);
     }
 
     [Fact]
@@ -402,6 +755,7 @@ public sealed class InventoryTests : IDisposable
     private string CreateExe(string name)
     {
         var path = Path.Combine(_directory.FullName, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllBytes(path, []);
         return path;
     }

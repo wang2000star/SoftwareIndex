@@ -2,6 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$Version,
     [string]$Distribution = "dist",
+    [string]$PreviousPortable,
     [switch]$TestInstaller,
     [string]$PreviousInstaller
 )
@@ -23,9 +24,11 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $dist "SHA256SUMS.txt")) {
     $checksums.Add($Matches[2], $Matches[1])
 }
 $expectedPackages = @($zipName)
-if ($TestInstaller) {
+if ($TestInstaller -or $checksums.ContainsKey($setupName)) {
     $expectedPackages += $setupName
 }
+$msixNames = @("SoftwareIndex-$Version-win-x64-local-test.msix", "SoftwareIndex-$Version-win-x64-unsigned.msix")
+$expectedPackages += @($msixNames | Where-Object { $checksums.ContainsKey($_) })
 if ($checksums.Count -ne $expectedPackages.Count) {
     throw "校验清单中的附件数量与测试模式不符。"
 }
@@ -33,6 +36,29 @@ foreach ($name in $expectedPackages) {
     $package = Get-Item -LiteralPath (Join-Path $dist $name)
     if ((Get-FileHash -LiteralPath $package.FullName).Hash -ne $checksums[$name]) {
         throw "校验未通过：$name"
+    }
+    if ($name -in $msixNames) {
+        $archive = [IO.Compression.ZipFile]::OpenRead($package.FullName)
+        try {
+            $manifest = [xml]::new()
+            $stream = $archive.GetEntry("AppxManifest.xml").Open()
+            try { $manifest.Load($stream) } finally { $stream.Dispose() }
+            $identity = $manifest.Package.Identity
+            $languages = $manifest.Package.Resources.Resource.Language
+            if ($identity.Version -ne $fileVersion -or $identity.ProcessorArchitecture -ne "x64" -or
+                "zh-CN" -notin $languages -or "en-US" -notin $languages -or
+                ($name -like "*-local-test.msix") -ne ($identity.Name -eq "SoftwareIndex.LocalTest")) {
+                throw "MSIX 版本、架构、语言或测试身份不符。"
+            }
+            $paths = $archive.Entries | ForEach-Object { [Uri]::UnescapeDataString($_.FullName) }
+            foreach ($asset in @($exeName, "resources.pri", "wwwroot/search.js", "wwwroot/app.js", "wwwroot/index.html",
+                    "wwwroot/localization.js", "wwwroot/styles.css")) {
+                if ($asset -notin $paths) { throw "MSIX 缺少 $asset。" }
+            }
+            Write-Host "MSIX 包结构和清单校验通过 ($($identity.Version))。"
+        } finally {
+            $archive.Dispose()
+        }
     }
 }
 if (Get-Process "软件索引", "SoftIndex" -ErrorAction SilentlyContinue) {
@@ -95,6 +121,62 @@ function Invoke-Inno([string]$Path, [string[]]$Arguments) {
     $process.Dispose()
 }
 
+function Test-PortableUpgrade([string]$OldZip, [string]$NewExe, [string]$Root) {
+    $old = Join-Path $Root "previous"
+    Expand-Archive -LiteralPath $OldZip -DestinationPath $old
+    $oldExe = Join-Path $old $exeName
+    if (-not (Test-Path -LiteralPath (Join-Path $old "portable.flag") -PathType Leaf)) {
+        throw "旧版压缩包缺少便携标记，已停止测试。"
+    }
+    $oldData = Join-Path $old "data"
+    $newData = Join-Path (Split-Path -Parent $NewExe) "data"
+    $before = Invoke-Scan $oldExe $oldData
+    $sample = foreach ($kind in @("appsfolder", "exe")) {
+        $entry = $before.apps | Where-Object { $_.launchKind -eq $kind } | Select-Object -First 1
+        if (-not $entry) { throw "旧版索引没有 $kind 测试样本。" }
+        $entry
+    }
+    New-Item -ItemType Directory -Path $newData -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $oldData "apps.json") -Destination $newData
+    $preferences = @{
+        favorites = @{}
+        categoryOverrides = @{}
+        recent = @()
+        language = "en-US"
+    }
+    foreach ($entry in $sample) {
+        $preferences.favorites[$entry.id] = $true
+        $preferences.categoryOverrides[$entry.id] = if ($entry.launchKind -eq "exe") { "office" } else { "study" }
+        $preferences.recent += @{ id = $entry.id; usedAt = [DateTime]::UtcNow.AddMinutes(-$preferences.recent.Count) }
+    }
+    $settingsPath = Join-Path $newData "settings.json"
+    $preferences | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $settingsPath -Encoding utf8
+    $cache = Invoke-Scan $NewExe $newData
+    $settings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json -AsHashtable
+    foreach ($entry in $sample) {
+        $match = @($cache.apps | Where-Object {
+            $_.launchKind -eq $entry.launchKind -and $_.launchTarget -eq $entry.launchTarget -and
+            $_.arguments -eq $entry.arguments
+        })
+        if ($match.Count -ne 1) { throw "升级后无法唯一定位原有入口 $($entry.launchKind)。" }
+        $id = $match[0].id
+        if (-not $settings.favorites[$id] -or $settings.categoryOverrides[$id] -ne $preferences.categoryOverrides[$entry.id] -or
+            $id -notin $settings.recent.id -or $settings.language -ne "en-US") {
+            throw "便携版更换目录后未保留收藏、手动分类、最近使用记录或语言。"
+        }
+    }
+    $hash = (Get-FileHash -LiteralPath $settingsPath).Hash
+    $restarted = Invoke-Scan $NewExe $newData
+    if ((Get-FileHash -LiteralPath $settingsPath).Hash -ne $hash -or
+        @($restarted.apps | Where-Object { $settings.favorites[$_.id] }).Count -ne $sample.Count) {
+        throw "便携版重启后设置或收藏不一致。"
+    }
+    $oldReview = @($before.apps | Where-Object categoryReviewReason).Count
+    $newReview = @($restarted.apps | Where-Object categoryReviewReason).Count
+    Write-Host "便携版跨目录升级及重启通过，旧版 $($before.apps.Count) 项（待确认 $oldReview），新版 $($restarted.apps.Count) 项（待确认 $newReview）。"
+    return $restarted
+}
+
 $testRoot = [IO.Directory]::CreateTempSubdirectory("SoftIndex-release-")
 $installDir = Join-Path $testRoot.FullName "installed"
 $quiet = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
@@ -103,12 +185,17 @@ try {
     Expand-Archive -LiteralPath (Join-Path $dist $zipName) -DestinationPath $portable
     $portableExe = Join-Path $portable $exeName
     Assert-ExecutableVersion $portableExe $Version $fileVersion
-    foreach ($name in @("portable.flag", "wwwroot/index.html", "Assets/app.png", "LICENSE", "THIRD-PARTY-NOTICES.md")) {
+    foreach ($name in @("portable.flag", "wwwroot/index.html", "wwwroot/app.js", "wwwroot/search.js",
+            "wwwroot/localization.js", "wwwroot/styles.css", "Assets/app.png", "LICENSE", "THIRD-PARTY-NOTICES.md")) {
         if (-not (Test-Path -LiteralPath (Join-Path $portable $name) -PathType Leaf)) {
             throw "便携版缺少 $name。"
         }
     }
-    $portableCache = Invoke-Scan $portableExe (Join-Path $portable "data")
+    $portableCache = if ($PreviousPortable) {
+        Test-PortableUpgrade $PreviousPortable $portableExe $testRoot.FullName
+    } else {
+        Invoke-Scan $portableExe (Join-Path $portable "data")
+    }
     if (-not $portableCache.sources -or
         $null -eq $portableCache.sources.registry -or $null -eq $portableCache.sources.shortcuts -or
         $null -eq $portableCache.sources.startApps) {
@@ -124,7 +211,8 @@ try {
         if ($PreviousInstaller) {
             Invoke-Inno (Resolve-Path -LiteralPath $PreviousInstaller).Path $setupArgs
             $oldCache = Invoke-Scan $installedExe $installData
-            $id = $oldCache.apps[0].id
+            $id = ($oldCache.apps | Where-Object launchKind -eq "exe" | Select-Object -First 1).id
+            if (-not $id) { throw "旧版索引没有可用于安装升级测试的 EXE 入口。" }
             $settingsPath = Join-Path $installData "settings.json"
             $settings = @{
                 favorites = @{ $id = $true }

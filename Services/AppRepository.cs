@@ -9,6 +9,8 @@ public sealed class AppRepository
     private readonly Func<CancellationToken, List<RegistryAppInfo>?> _scanRegistry;
     private readonly Func<CancellationToken, Task<InventoryResult>> _scanInventory;
     private ScanSources? _sources;
+    private Dictionary<string, string>? _lastMigration;
+    private bool _pendingSettingsSave;
 
     public AppRepository() : this(new DataStore(), RegistryScanner.Scan, WindowsInventoryScanner.ScanAsync)
     {
@@ -25,15 +27,41 @@ public sealed class AppRepository
         var cache = _store.LoadCache();
         if (cache is not null)
         {
-            Apps = (cache.Apps ?? []).Where(app => app is not null).ToList();
+            Apps = (cache.Apps ?? []).Where(app => app is not null && app.Name is not null &&
+                app.LaunchTarget is not null && app.Arguments is not null && app.LaunchKind is not null).ToList();
             CachedAt = cache.ScannedAt;
             _sources = cache.Sources;
+            if (cache.SettingsRedirects is { Count: > 0 } redirects)
+            {
+                var active = Apps.Select(app => app.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var valid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (from, to) in redirects)
+                {
+                    if (!active.Contains(from) && !string.IsNullOrEmpty(to) && active.Contains(to))
+                        valid[from] = to;
+                }
+                _lastMigration = valid;
+                if (MigratedSettings(valid) is { } recovered)
+                {
+                    Settings = recovered;
+                    _pendingSettingsSave = true;
+                }
+            }
         }
 
+        var refreshMetadata = _sources is null || cache?.IndexedBy != AppVersion;
         foreach (var app in Apps)
         {
+            // A missing optional field in an older cache must not discard a valid launch identity.
             app.Aliases ??= [];
-            if (_sources is null || app.GameGenres is null || app.CategoryReviewReason is null)
+            app.Publisher ??= "";
+            app.Version ??= "";
+            app.InstallPath ??= "";
+            app.ExePath ??= "";
+            app.EpicLaunchTarget ??= "";
+            app.ProductName ??= "";
+            if (refreshMetadata || app.GameGenres is null || app.CategoryReviewReason is null ||
+                string.IsNullOrWhiteSpace(app.Id) || string.IsNullOrEmpty(app.SearchKey))
             {
                 // Refresh legacy classifications before applying the user's saved overrides.
                 AppEnricher.Enrich(app);
@@ -117,7 +145,32 @@ public sealed class AppRepository
             cancellationToken.ThrowIfCancellationRequested();
 
             var scannedAt = missing.Count == 0 ? DateTime.Now : CachedAt;
-            if (!_store.SaveCache(new CacheDocument { ScannedAt = scannedAt, Apps = merged, Sources = sources }))
+            var cache = new CacheDocument
+            {
+                IndexedBy = AppVersion, ScannedAt = scannedAt, Apps = merged, Sources = sources,
+                SettingsRedirects = _lastMigration,
+            };
+            var redirects = AppIdentity.GetRedirects(Apps, merged);
+            if ((_store.SettingsReadBlocked && Apps.Count > 0) || (_pendingSettingsSave && !TrySaveSettings(Settings)))
+            {
+                ScanError = MigrationError;
+                return;
+            }
+            if (MigratedSettings(redirects) is { } migrated)
+            {
+                var savedIds = Settings.Favorites.Keys.Concat(Settings.CategoryOverrides.Keys)
+                    .Concat(Settings.Recent.Select(item => item.Id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                cache.SettingsRedirects = redirects.Where(pair => savedIds.Contains(pair.Key))
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+                if (!_store.SaveMigratedIndex(cache, migrated))
+                {
+                    ScanError = MigrationError;
+                    return;
+                }
+                Settings = migrated;
+                _lastMigration = cache.SettingsRedirects;
+            }
+            else if (!_store.SaveCache(cache))
             {
                 ScanError = ScanError is null
                     ? new("扫描结果未能保存，下次启动将重新扫描。", "Scan results could not be saved. The app will scan again on startup.")
@@ -268,7 +321,43 @@ public sealed class AppRepository
         }
 
         Settings = settings;
+        _pendingSettingsSave = false;
         return true;
+    }
+
+    private static readonly LocalizedText MigrationError = new(
+        "无法同时保存应用设置和扫描结果，已保留上次索引。请检查数据目录后重新扫描。",
+        "Could not save both settings and scan results. The previous index was kept. Check the data folder and scan again.");
+
+    private AppSettings? MigratedSettings(Dictionary<string, string> redirects)
+    {
+        if (!Settings.Favorites.Keys.Any(redirects.ContainsKey) &&
+            !Settings.CategoryOverrides.Keys.Any(redirects.ContainsKey) &&
+            !Settings.Recent.Any(item => redirects.ContainsKey(item.Id)))
+        {
+            return null;
+        }
+
+        var next = CopySettings();
+        foreach (var (oldId, currentId) in redirects)
+        {
+            if (next.Favorites.Remove(oldId, out var favorite) && favorite)
+            {
+                next.Favorites[currentId] = true;
+            }
+            if (next.CategoryOverrides.Remove(oldId, out var category))
+            {
+                next.CategoryOverrides.TryAdd(currentId, category);
+            }
+        }
+        next.Recent = next.Recent
+            .Select(item => redirects.TryGetValue(item.Id, out var currentId)
+                ? new RecentApp { Id = currentId, UsedAt = item.UsedAt }
+                : item)
+            .OrderByDescending(item => item.UsedAt)
+            .DistinctBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return next;
     }
 
     public object BuildState()
@@ -296,6 +385,14 @@ public sealed class AppRepository
         if (Settings.CategoryOverrides.TryGetValue(app.Id, out var category) &&
             CategoryCatalog.Exists(category))
         {
+            // Keep app-specific descriptions, but replace generic text from a rejected category.
+            if (category != app.Category && (app.Description == KnowledgeBase.CategoryFallback(app.Category).Chinese ||
+                app.CategoryReviewReason == "storeOnly"))
+            {
+                var description = KnowledgeBase.CategoryFallback(category);
+                app.Description = description.Chinese;
+                app.EnglishDescription = description.English;
+            }
             app.Category = category;
             AppEnricher.RecalculateSearch(app);
         }

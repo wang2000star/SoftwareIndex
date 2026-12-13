@@ -88,6 +88,8 @@ public static class KnowledgeBase
 
     static KnowledgeBase()
     {
+        Add(@"\b(?:siliconcloud|silicon\s*flow)\b|硅基流动|矽基流動", "ai", new("硅基流动的大模型云服务，用于体验和调用 AI 模型。", "SiliconFlow's cloud platform for exploring and using AI models."), "SiliconCloud", "SiliconFlow", "硅基流动", "大模型", "AI");
+        Add(@"\brecovery\s*drive\b|恢复介质创建程序|创建恢复驱动器", "system", new("Windows 恢复驱动器工具，用于制作 USB 系统恢复介质。", "Creates a USB recovery drive for Windows."), "Recovery Drive", "恢复驱动器", "系统恢复");
         Add(@"雀魂|\bmahjong[\s_-]*soul\b", "game", new("多人在线日式麻将游戏。", "An online multiplayer Japanese mahjong game."), "雀魂麻将", "雀魂麻將", "Mahjong Soul", "麻雀", "麻将");
         Add(@"炉石传说|爐石傳說|爐石戰記|\bhearthstone\b", "game", new("暴雪出品的策略卡牌对战游戏。", "Blizzard's strategy card game."), "炉石传说", "爐石戰記", "Hearthstone", "卡牌");
         Add(@"deepseek\s*harness|\bdsh\b", "ai", new("本地 AI 编程助手与智能工作台，支持对话和代码任务。", "A local AI coding workspace for chat and coding tasks."), "deepseek", "dsh", "ai");
@@ -96,7 +98,9 @@ public static class KnowledgeBase
         Add(@"\breasonix\b", "ai", new("AI 助手与智能工作工具。", "An AI assistant for everyday work."), "reasonix", "ai");
         Add(@"\bworkbuddy\b", "ai", new("AI 办公助手，辅助处理日常工作任务。", "An AI assistant for everyday office tasks."), "workbuddy", "ai", "办公");
         Add(@"\bzcode\b", "ai", new("AI 编程与开发工具。", "AI tools for coding and development."), "zcode", "ai", "code");
-        Add(@"copilot", "ai", new("GitHub Copilot 命令行助手，在终端里用 AI 辅助编程。", "GitHub Copilot for AI-assisted coding in the terminal."), "copilot", "github copilot", "ai");
+        Add(@"\bgithub\s*copilot\b", "ai", new("GitHub Copilot 编程助手，辅助编写和理解代码。", "GitHub Copilot helps write and explain code."), "copilot", "github copilot", "ai");
+        Add(@"\bcopilot\b|\bqwen(?:\s*studio)?\b|通义千问", "ai", new("AI 助手，用于对话、写作和问答。", "An AI assistant for chat, writing, and questions."), "ai", "聊天", "智能助手");
+        Add(@"\binno\s*setup\b|\bcompil32\.exe\b", "dev", new("编写和编译 Windows 安装程序脚本。", "Writes and compiles Windows setup scripts."), "安装包", "打包", "installer", "Inno Setup");
         Add(@"visual\s*studio\s*code|\bvscode\b|\bcode\.exe\b", "dev", new("轻量级代码编辑器，支持多语言、调试、Git 与插件扩展。", "A lightweight code editor with debugging, Git, and extensions."), "vscode", "vs code", "编辑器", "code");
         Add(@"visual\s*studio(?!\s*code)|\bdevenv\.exe\b", "dev", new("微软集成开发环境，用于 .NET、C++ 等项目管理与调试。", "Microsoft's IDE for building and debugging .NET and C++ projects."), "vs", "visual studio", "ide");
         Add(@"android\s*studio", "dev", new("Android 应用开发 IDE，包含模拟器、调试和 Gradle 工具。", "An Android IDE with an emulator, a debugger, and Gradle tools."), "android", "安卓", "ide");
@@ -109,15 +113,18 @@ public static class KnowledgeBase
         Add(@"anaconda|miniconda", "dev", new("Python 数据科学发行版，包含 conda、Jupyter 和常用库。", "A Python data science distribution with conda, Jupyter, and libraries."), "conda", "python", "jupyter");
         Add(@"docker", "dev", new("容器开发与运行平台，快速构建和隔离应用环境。", "A platform for developing, running, and isolating apps in containers."), "docker", "container", "容器");
         Add(@"\bwsl\b|ubuntu-", "dev", new("Windows 上的 Linux 子系统，可直接运行 Linux 工具链。", "The Windows Subsystem for Linux runs Linux development tools."), "wsl", "linux", "ubuntu", "子系统");
-        Add(@"\bqt\b", "dev", new("跨平台 C++/QML 开发框架与工具链。", "A cross-platform C++ and QML framework and toolchain."), "qt", "c++");
+        Add(@"\bqt(?:[56])?\b", "dev", new("跨平台 C++/QML 开发框架与工具链。", "A cross-platform C++ and QML framework and toolchain."), "qt", "c++");
+        Add(@"\b(?:texworks|texstudio|dviout)\b", "office", new("编辑或查看 TeX 排版文档。", "Edits or previews typeset TeX documents."), "latex", "tex", "论文", "排版");
         Add(@"\bunreal\s*engine\b|\bunrealeditor(?:-win64)?\.exe\b", "dev", new("用于开发游戏和交互式 3D 内容的引擎。", "An engine for building games and interactive 3D content."), "unreal", "虚幻引擎");
         Add(@"vivado|vitis|xilinx", "dev", new("Xilinx FPGA 开发、综合与嵌入式软件工具。", "Xilinx tools for FPGA design, synthesis, and embedded development."), "xilinx", "fpga", "vivado", "vitis");
         Add(@"tex\s*live|texdoctk", "dev", new("TeX 排版系统与宏包集合，用于论文和技术文档。", "A TeX distribution and packages for typesetting technical documents."), "latex", "tex", "论文");
-        Add(@"wolfram|mathematica", "study", new("Wolfram 数学计算、符号运算与知识引擎。", "Wolfram tools for numerical and symbolic computation."), "mathematica", "math", "数学");
+        Add(@"\bwolframkernel\b|\bwolfram\s+[\d.]+\s+kernel\b", "study", new("Wolfram 语言的独立命令行计算内核，可运行表达式和脚本。", "The standalone command-line kernel for running Wolfram Language expressions and scripts."), "wolfram", "kernel", "命令行", "数学计算");
+        Add(@"wolfram|mathematica", "study", new("Wolfram 数学计算与符号运算工具，提供交互式笔记本。", "Wolfram's interactive notebook for numerical and symbolic computation."), "mathematica", "math", "数学");
+        Add(@"\bmathcha\b", "office", new("数学文档编辑器，可编排公式、文字和图表。", "A mathematics document editor for formulas, text, and diagrams."), "数学公式", "公式编辑器", "数学文档", "equation editor");
         Add(@"visual\s*studio\s*installer|blend\s*for\s*visual", "dev", new("Visual Studio 相关开发工具。", "Development tools for Visual Studio."), "visual studio", "dev");
         Add(@"\bputty\b", "network", new("SSH/Telnet 远程连接客户端。", "A remote connection client for SSH and Telnet."), "ssh", "telnet", "远程");
         Add(@"wireshark", "network", new("网络协议抓包与分析工具。", "Captures and analyzes network packets."), "抓包", "网络分析", "pcap");
-        Add(@"clash|\bv2ray\b|\bproxy\b", "network", new("网络代理客户端，用于规则分流和科学上网。", "A network proxy with rule-based routing."), "clash", "vpn", "代理");
+        Add(@"\bclash(?:verge|x)?\b(?!\s+(?:of|royale))|\bv2rayn?\b|\bproxy\b", "network", new("网络代理客户端，用于配置连接和分流规则。", "A network proxy with rule-based routing."), "clash", "vpn", "代理");
         Add(@"uu加速器|uu\s*加速", "network", new("网易 UU 游戏加速器，降低外服游戏延迟。", "NetEase UU reduces latency when connecting to game servers."), "uu", "加速器", "游戏加速");
         Add(@"uu远程|gameviewer", "network", new("网易 UU 远程控制工具，可远程操作电脑。", "NetEase UU lets you control a computer remotely."), "uu", "远程控制", "远程");
         Add(@"eshare", "network", new("无线投屏与多屏互动工具。", "Wireless screen casting and multi-screen sharing."), "投屏", "eshare", "screen share");
@@ -132,9 +139,10 @@ public static class KnowledgeBase
         Add(@"钉钉|dingtalk|飞书|feishu|lark|telegram|discord|\bslack\b", "chat", new("即时通讯与团队协作应用。", "Messaging and team collaboration."), "chat", "聊天", "协作");
         Add(@"阿里云盘|adrive", "cloud", new("阿里云盘客户端，用于云端文件存储、同步和分享。", "Alibaba's cloud drive for storing, syncing, and sharing files."), "aliyunpan", "adrive", "云盘", "网盘");
         Add(@"百度网盘|baidunetdisk", "cloud", new("百度网盘客户端，用于文件备份、下载和分享。", "Baidu's cloud drive for backup, downloads, and file sharing."), "baidu", "云盘", "网盘");
-        Add(@"夸克网盘|quark", "cloud", new("夸克网盘客户端，用于文件存储、下载与备份。", "Quark's cloud drive for file storage, downloads, and backup."), "quark", "云盘", "网盘");
+        Add(@"夸克网盘|夸克云盘|\bquark[\s_]*cloud[\s_]*drive\b", "cloud", new("夸克网盘客户端，用于文件存储、下载与备份。", "Quark's cloud drive for file storage, downloads, and backup."), "quark", "云盘", "网盘");
+        Add(@"\bone\s*drive\b|\bgoogle\s*drive(?:fs)?\b|\bdropbox\b|坚果云", "cloud", new("云端文件存储、同步与分享工具。", "Stores, syncs, and shares files in the cloud."), "云盘", "网盘", "cloud storage", "file sync");
         Add(@"gopeed", "cloud", new("轻量级多协议下载器，支持 HTTP、BitTorrent 等。", "A lightweight downloader for HTTP, BitTorrent, and other protocols."), "gopeed", "下载", "download");
-        Add(@"迅雷|thunder|\bidm\b|motrix|qbittorrent|utorrent", "cloud", new("下载工具，用于文件下载与传输。", "Downloads and transfers files."), "下载", "download", "torrent");
+        Add(@"迅雷|(?:^|\|)thunder(?:\.exe)?(?:\||$)|\bidm\b|motrix|qbittorrent|utorrent", "cloud", new("下载工具，用于文件下载与传输。", "Downloads and transfers files."), "下载", "download", "torrent");
         Add(@"7-zip|winrar|bandizip|peazip", "system", new("压缩与解压工具，支持 7z、ZIP、RAR 等常见格式。", "Creates and extracts archives in formats such as 7z, ZIP, and RAR."), "7z", "7zip", "压缩", "解压", "zip");
         Add(@"everythingtoolbar", "system", new("把 Everything 的文件搜索集成到 Windows 任务栏。", "Adds Everything file search to the Windows taskbar."), "everything", "搜索", "toolbar");
         Add(@"\beverything\b", "system", new("毫秒级文件名搜索工具，快速定位本机文件和文件夹。", "Quickly finds local files and folders by name."), "everything", "搜索", "文件搜索", "search");
@@ -154,6 +162,7 @@ public static class KnowledgeBase
         Add(@"wallpaper\s*engine|壁纸引擎", "system", new("动态壁纸与桌面美化工具，支持创意工坊壁纸。", "Animated wallpapers and desktop customization with Workshop support."), "wallpaper", "壁纸", "动态壁纸");
         Add(@"powertoys", "system", new("微软官方 Windows 效率工具集，包含窗口管理、取色等。", "Microsoft Windows utilities for window management, color picking, and more."), "powertoys", "效率", "windows");
         Add(@"key\s*store\s*explorer|keystore", "security", new("Java 密钥库与证书管理工具。", "Manages Java keystores and certificates."), "keystore", "证书", "java");
+        Add(@"\bveracrypt\s*expander\b", "security", new("VeraCrypt 的卷扩展工具，用于增加已有加密卷的容量。", "Expands the capacity of an existing VeraCrypt volume."), "VeraCrypt", "扩容", "加密卷", "volume expansion");
         Add(@"veracrypt|truecrypt", "security", new("磁盘与文件加密工具，创建加密卷保护隐私数据。", "Encrypts files and disks in protected volumes."), "加密", "encryption", "隐私");
         Add(@"bitwarden|keepass|1password|火绒|360安全|windows\s*安全|defender|kaspersky|norton|antivirus", "security", new("安全防护、密码管理或病毒查杀工具。", "Provides security, password management, or antivirus protection."), "安全", "security", "杀毒");
         Add(@"adobe\s*illustrator|\billustrator\b", "design", new("Adobe 矢量图形设计软件，用于插画、Logo 和排版。", "Adobe vector design software for illustrations, logos, and layouts."), "ai", "illustrator", "矢量");
@@ -168,20 +177,21 @@ public static class KnowledgeBase
         Add(@"ev录屏|evcapture", "media", new("屏幕录制与直播工具，支持摄像头和麦克风。", "Screen recording and live streaming with webcam and microphone support."), "录屏", "screen recorder", "ev");
         Add(@"aimp|foobar|spotify|网易云音乐|netease\s*cloud\s*music", "media", new("音乐播放器，支持本地音频和在线音乐。", "Plays local audio and streams music."), "music", "音乐", "播放器");
         Add(@"腾讯视频|qqlive|爱奇艺|bilibili|vlc|potplayer|\bmpv\b", "media", new("视频播放器，支持常见视频格式和在线播放。", "Plays common video formats and online streams."), "视频", "播放器", "video");
-        Add(@"microsoft\s*office|\bwinword\b|\bexcel\b|\bpowerpnt\b|\bonenote\b|\boutlook\b", "office", new("微软 Office 办公套件，处理文档、表格、演示和邮件。", "Microsoft's office suite for documents, spreadsheets, presentations, and email."), "office", "word", "excel", "ppt");
-        Add(@"\bword\b", "office", new("Microsoft Word 文档编辑软件，用于写作和排版。", "Microsoft's word processor for writing and formatting documents."), "word", "doc", "文档");
+        Add(@"\bwinword\b|(?:^|\|)(?:microsoft\s+)?word(?:\.exe)?(?:\||$)", "office", new("Microsoft Word 文档编辑软件，用于写作和排版。", "Microsoft's word processor for writing and formatting documents."), "word", "doc", "文档");
         Add(@"\bexcel\b", "office", new("Microsoft Excel 电子表格软件，用于数据计算与分析。", "Microsoft's spreadsheet tool for calculations and data analysis."), "excel", "表格", "数据");
-        Add(@"\bpowerpoint\b|\bppt\b", "office", new("Microsoft PowerPoint 演示文稿软件，用于制作幻灯片。", "Microsoft's presentation tool for creating slides."), "ppt", "幻灯片", "演示");
+        Add(@"\b(?:powerpoint|powerpnt|ppt)\b", "office", new("Microsoft PowerPoint 演示文稿软件，用于制作幻灯片。", "Microsoft's presentation tool for creating slides."), "ppt", "幻灯片", "演示");
         Add(@"\bonenote\b", "office", new("微软 OneNote 笔记软件，支持多设备同步和手写。", "Microsoft's note-taking app with handwriting and device sync."), "onenote", "笔记", "note");
         Add(@"\boutlook\b", "office", new("微软邮件与日历客户端。", "Microsoft's email and calendar client."), "outlook", "邮件", "mail");
+        Add(@"microsoft\s*office", "office", new("微软 Office 办公套件，处理文档、表格、演示和邮件。", "Microsoft's office suite for documents, spreadsheets, presentations, and email."), "office", "办公");
+        Add(@"\bwordpad\b|写字板", "office", new("Windows 写字板，用于编辑富文本文档。", "Windows WordPad edits rich text documents."), "写字板", "rtf", "word processor");
         Add(@"wps\s*pdf", "office", new("WPS PDF 阅读、编辑与格式转换工具。", "Reads, edits, and converts PDFs in WPS."), "pdf", "wps");
         Add(@"wps\s*文字|\bwps\b", "office", new("WPS Office 办公套件，处理文字、表格、演示和 PDF。", "An office suite for documents, spreadsheets, presentations, and PDFs."), "wps", "office", "办公");
         Add(@"pdf", "office", new("PDF 阅读、编辑或格式转换工具。", "Reads, edits, or converts PDFs."), "pdf", "文档");
         Add(@"typora", "office", new("简洁的 Markdown 编辑器，支持实时预览和导出。", "A Markdown editor with live preview and export."), "markdown", "md", "写作");
         Add(@"zotero", "study", new("文献管理与引用工具，收集、整理和引用研究资料。", "Collects, organizes, and cites research sources."), "文献", "引用", "research");
         Add(@"obsidian|notion|logseq", "office", new("笔记与知识管理工具，支持双向链接和结构化整理。", "Note-taking and knowledge management with linked notes."), "笔记", "note", "知识库");
-        Add(@"anki|多邻国|duolingo|词典|dictionary", "study", new("学习、记忆或语言查询工具。", "Tools for study, memorization, or looking up words."), "学习", "study", "词典");
-        Add(@"steam", "game", new("Steam 游戏平台，购买、下载、管理和启动游戏。", "Buys, downloads, manages, and launches games through Steam."), "steam", "游戏", "game");
+        Add(@"\banki(?:app|desktop)?\b|多邻国|duolingo|词典|dictionary", "study", new("学习、记忆或语言查询工具。", "Tools for study, memorization, or looking up words."), "学习", "study", "词典");
+        Add(@"(?:^|\|)steam(?:\.exe)?(?:\||$)", "game", new("Steam 游戏平台，购买、下载、管理和启动游戏。", "Buys, downloads, manages, and launches games through Steam."), "steam", "游戏", "game");
         Add(@"epic\s*games", "game", new("Epic Games 游戏平台与启动器。", "The Epic Games platform and game launcher."), "epic", "游戏", "game");
         Add(@"洛克王国|rock\s*kingdom", "game", new("腾讯洛克王国系列游戏。", "A game in Tencent's Rock Kingdom series."), "洛克王国", "game");
         Add(@"dragon\s*ball|sparking|七龙珠", "game", new("《七龙珠 电光炸裂！ZERO》格斗游戏。", "The Dragon Ball: Sparking! Zero fighting game."), "dragon ball", "七龙珠", "game");
@@ -192,12 +202,19 @@ public static class KnowledgeBase
         Add(@"\bvmware\b|virtualbox|hyper-v", "system", new("虚拟机软件，在电脑上运行多个独立操作系统。", "Runs independent operating systems in virtual machines."), "vm", "虚拟机", "virtual machine");
         Add(@"windows\s*terminal|\bterminal\b|命令提示符|powershell", "system", new("终端与命令行工具，用于执行命令和脚本。", "Runs commands and scripts in a terminal."), "terminal", "shell", "命令行");
         Add(@"\bcalculator\b|计算器", "system", new("Windows 计算器，支持标准、科学和程序员模式。", "Windows Calculator with standard, scientific, and programmer modes."), "calculator", "计算", "calc");
+        Add(@"notepad\+\+|\bnotepadplusplus\b", "dev", new("文本与代码编辑器，支持多种编程语言的语法高亮。", "A text and source code editor with syntax highlighting."), "notepad++", "代码编辑", "文本编辑");
         Add(@"\bnotepad\b|记事本", "system", new("Windows 记事本，快速记录和编辑纯文本。", "Windows Notepad for reading and editing plain text."), "notepad", "文本", "txt");
+        Add(@"\bcleanmgr\.exe\b|(?:^|\|)disk cleanup(?:\||$)|磁盘空间清理管理器", "system", new("清理临时文件，释放磁盘空间。", "Removes temporary files to free up disk space."), "磁盘清理", "disk cleanup", "清理空间");
+        Add(@"\bsteps recorder\b|步骤记录器|\bpsr\.exe\b", "system", new("记录操作步骤和屏幕截图，方便排查问题。", "Records steps and screenshots to help troubleshoot problems."), "步骤记录", "steps recorder");
+        Add(@"(?:^|\|)windows\.immersivecontrolpanel_", "system", new("调整 Windows 系统、设备、账户和应用设置。", "Manages Windows system, device, account, and app settings."), "设置", "Windows Settings");
+        Add(@"(?:^|\|)microsoft\.ppiprojection_", "network", new("将其他设备的画面无线投影到这台电脑。", "Receives wireless projections from other devices."), "投屏", "无线显示器", "wireless display");
+        Add(@"\bwin32diskimager\b", "hardware", new("读取和写入可移动存储设备的磁盘镜像。", "Reads and writes disk images on removable storage."), "磁盘镜像", "disk image", "写盘");
+        Add(@"\bintelgraphicsexperience_|显卡控制中心|\bgraphics command center\b", "hardware", new("调整显卡、显示器和视频设置。", "Adjusts graphics, display, and video settings."), "显卡", "显示器", "graphics");
         Add(@"\bpaint\b|画图", "design", new("Windows 画图，进行简单的图像绘制和编辑。", "Windows Paint for basic drawing and image editing."), "paint", "画图", "绘图");
         Add(@"截图工具|snipping\s*tool|snipaste", "system", new("屏幕截图与标注工具，快速截取屏幕区域。", "Captures and annotates screenshots or selected screen areas."), "截图", "screenshot", "snip");
         Add(@"\bphotos\b|照片", "media", new("照片查看与管理应用，支持相册和简单编辑。", "Views and organizes photos and offers basic editing."), "photos", "图片", "相册");
         Add(@"camera|相机", "media", new("使用摄像头拍照和录像。", "Takes photos and records video with a webcam."), "camera", "相机", "拍照");
-        Add(@"时钟|clock", "system", new("时钟、计时器与专注工具。", "Clock, timers, and focus tools."), "clock", "计时", "timer");
+        Add(@"时钟|\bclock\b|\bwindowsalarms_", "system", new("时钟、计时器与专注工具。", "Clock, timers, and focus tools."), "clock", "计时", "timer");
         Add(@"录音机|sound\s*recorder", "media", new("录制麦克风音频并保存。", "Records and saves audio from a microphone."), "录音", "record", "audio");
         Add(@"媒体播放器|media\s*player|电影和电视|zune", "media", new("播放本地音乐和视频。", "Plays local music and videos."), "media", "player", "视频");
         Add(@"地图|maps", "system", new("地图与位置查询应用。", "Displays maps and helps find places."), "maps", "地图", "导航");
@@ -206,7 +223,7 @@ public static class KnowledgeBase
         Add(@"待办|to\s*do", "office", new("任务与待办事项管理应用。", "Organizes tasks and to-do lists."), "todo", "待办", "任务");
         Add(@"便笺|sticky\s*notes", "office", new("便笺记事应用，快速记录临时想法。", "Jots down quick notes on the desktop."), "sticky notes", "便笺", "note");
         Add(@"手机连接|phone\s*link", "system", new("连接手机与电脑，同步通知、消息和照片。", "Connects a phone to a PC for notifications, messages, and photos."), "phone link", "手机", "连接");
-        Add(@"microsoft\s*store|\bstore\b", "system", new("微软应用商店，安装和更新 Windows 应用。", "Installs and updates Windows apps through Microsoft Store."), "store", "商店", "应用商店");
+        Add(@"microsoft\s*store|\bmicrosoft\.windowsstore_", "system", new("微软应用商店，安装和更新 Windows 应用。", "Installs and updates Windows apps through Microsoft Store."), "store", "商店", "应用商店");
         Add(@"放大镜|magnify|讲述人|narrator|语音访问|voice\s*access", "system", new("Windows 辅助功能工具。", "Windows accessibility tools."), "辅助", "accessibility");
         Add(@"搜狗输入法|sogou.*输入法|\bime\b", "system", new("搜狗拼音输入法，支持中文输入、词库和皮肤。", "Sogou Pinyin input with Chinese dictionaries and skins."), "sogou", "输入法", "ime", "打字");
         Add(@"pdf编辑转换器|sogou\s*pdf", "office", new("PDF 阅读、编辑与格式转换工具。", "Reads, edits, and converts PDFs."), "pdf", "转换");
@@ -273,7 +290,7 @@ public static class KnowledgeBase
     }
 
     private static KnowledgeInfo GameCategory(string reviewReason = "") =>
-        new("game", CategoryFallback("game"), ["游戏", "game"], reviewReason);
+        new("game", CategoryFallback("game"), [], reviewReason);
 
     private static readonly (Regex Pattern, string[] Terms)[] SearchPurposes = new (string, string[])[]
     {
@@ -284,13 +301,18 @@ public static class KnowledgeBase
         (@"\bfile archiver\b|\b(?:compress(?:es)? and extract(?:s)?|extracts archives)\b|压缩与解压|压缩和解压|壓縮與解壓", ["压缩", "解压", "壓縮", "解壓", "file archiver", "archive extraction"]),
         (@"\bfile search\b|文件搜索|檔案搜尋", ["文件搜索", "文件查找", "檔案搜尋", "file search", "find files"]),
         (@"\b(?:video conferencing|video meetings?)\b|视频会议|視訊會議", ["视频会议", "視訊會議", "线上会议", "video conferencing", "video meetings"]),
+        (@"\b(?:source code editor|code editor|text editor)\b|代码编辑器|文本编辑器", ["代码编辑", "文本编辑", "code editor", "text editor"]),
+        (@"\b(?:image editor|photo editor|photo editing)\b|修图|图像编辑|图片编辑", ["修图", "图片编辑", "图像编辑", "image editor", "photo editor"]),
+        (@"\b(?:remote desktop|remote control)\b|远程控制|远程桌面", ["远程控制", "远程桌面", "remote desktop", "remote control"]),
+        (@"\b(?:cloud storage|cloud drive|file sync)\b|网盘|云盘|云存储", ["网盘", "云盘", "云存储", "cloud drive", "cloud storage"]),
+        (@"\b(?:password manager|password vault)\b|密码管理器|密码保险箱", ["密码管理", "密码保险箱", "password manager", "password vault"]),
     }.Select(rule => (new Regex(rule.Item1, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), rule.Item2))
         .ToArray();
 
     internal static string[] GetPurposeSearchTerms(AppEntry app)
     {
-        var text = string.Join(" ", app.Name, app.ProductName, app.FileDescription, app.Description,
-            app.EnglishDescription, string.Join(" ", app.Aliases));
+        var text = string.Join("|", app.Name, app.ProductName, app.FileDescription, app.Description,
+            app.EnglishDescription, string.Join("|", app.Aliases));
         return SearchPurposes.Where(rule => rule.Pattern.IsMatch(text)).SelectMany(rule => rule.Terms).ToArray();
     }
 
@@ -298,13 +320,13 @@ public static class KnowledgeBase
     {
         ("dev", @"\b(?:source code editor|database client|debugger|disassembler)\b|源码编辑器|数据库客户端|反汇编器"),
         ("ai", @"\b(?:large language model|llm inference|ai image generation)\b|大语言模型|模型推理|人工智能图像生成"),
-        ("design", @"\b(?:video editing|video editor|vector graphics|image editor|3d modeling)\b|视频剪辑|矢量绘图|图像编辑|三维建模"),
+        ("design", @"\b(?:video editing|video editor|vector graphics|image editor|photo editor|3d modeling)\b|视频剪辑|影片剪輯|矢量绘图|图像编辑|图片编辑|三维建模"),
         ("office", @"\b(?:pdf (?:viewer|editor|reader)|word processor|spreadsheet editor)\b|PDF\s*(?:阅读器|编辑器)|电子表格|字处理软件"),
         ("media", @"\b(?:media player|audio editor|audio player|screen recorder)\b|媒体播放器|音频编辑器|录屏软件"),
         ("game", @"\b(?:video game launcher|game emulator)\b|游戏启动器|游戏模拟器"),
         ("network", @"\b(?:network analy[sz]er|packet capture|ssh client|vpn client|remote desktop)\b|网络分析工具|抓包工具|远程桌面"),
         ("chat", @"\b(?:instant messaging|video conferencing|team messaging)\b|即时通讯|视频会议|团队聊天"),
-        ("cloud", @"\b(?:cloud storage|download manager|bittorrent client)\b|云存储|下载管理器|种子下载"),
+        ("cloud", @"\b(?:cloud storage|download manager|bittorrent client|file sync client)\b|云存储|下载管理器|种子下载"),
         ("system", @"\b(?:file archiver|file manager|disk cleanup|screenshot tool)\b|文件归档工具|文件管理器|磁盘清理|截图工具"),
         ("security", @"\b(?:password manager|file encryption|antivirus scanner)\b|密码管理器|文件加密工具|病毒扫描"),
         ("study", @"\b(?:electronic dictionary|spaced repetition|flashcard app)\b|电子词典|间隔重复|单词卡片"),
@@ -319,10 +341,10 @@ public static class KnowledgeBase
     {
         var identity = string.Join("|", app.Name, Path.GetFileName(app.ExePath),
             Path.GetFileName(app.LaunchTarget));
-        var entry = Match(identity + "|" + app.Publisher);
+        var entry = Match(identity);
         if (entry is not null)
         {
-            return DescribeEntry(entry, app.Name, entry.Regex.IsMatch(identity) ? "" : "publisher");
+            return DescribeEntry(entry, app.Name, "");
         }
 
         if (matchesGameTitle || app.HasStoreGameMarker)
@@ -330,7 +352,9 @@ public static class KnowledgeBase
             return GameCategory();
         }
 
-        var metadata = string.Join(" ", app.ProductName, app.FileDescription);
+        // The display name is often the only useful metadata for portable or packaged tools.
+        // Do not infer a phrase by joining the end of one field to the start of the next.
+        var metadata = string.Join("|", app.Name, app.ProductName, app.FileDescription);
         var purposeMatches = PurposeRules.Where(rule => rule.Pattern.IsMatch(metadata)).Take(2).ToArray();
         var conflictingMetadata = purposeMatches.Length > 1;
         if (gameGenres.Length > 0)
@@ -351,28 +375,36 @@ public static class KnowledgeBase
         }
         if (purposeMatches.Length == 0)
         {
-            var moreMetadata = string.Join("|", app.ExePath, app.LaunchTarget, app.InstallPath, metadata);
-            entry = Match(moreMetadata);
+            entry = Match(app.ProductName);
             if (entry is not null)
             {
-                return DescribeEntry(entry, app.Name, entry.Regex.IsMatch(app.ProductName) ? "" : "indirect");
+                return DescribeEntry(entry, app.Name, "");
             }
         }
 
-        var appText = string.Join(" ", app.Name, app.ExePath, app.InstallPath);
-        var haystack = string.Join(" ", appText, app.Publisher).ToLowerInvariant();
-        if (app.IsGame || haystack.Contains("epic games\\") ||
-            haystack.Contains("\\games\\"))
+        if (app.IsGame)
         {
             return GameCategory(conflictingMetadata ? "conflictingMetadata" : "gameHint");
         }
 
+        if (conflictingMetadata)
+        {
+            return new KnowledgeInfo("other", CategoryFallback("other"), [], "conflictingMetadata");
+        }
+
+        var textFields = new[] { app.Name, Path.GetFileNameWithoutExtension(app.ExePath), app.ProductName };
+        var tokenFields = textFields.Select(field => " " + Regex.Replace(
+                Regex.Replace(field, @"(?<=[a-z0-9])(?=[A-Z])", " "), @"[^\p{L}\p{N}]+", " ") + " ")
+            .ToArray();
         var scores = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         void Score(string category, params (string Word, int Weight)[] words)
         {
             foreach (var (word, weight) in words)
             {
-                if (haystack.Contains(word, StringComparison.OrdinalIgnoreCase))
+                var matches = char.IsAscii(word[0])
+                    ? tokenFields.Any(field => field.Contains(" " + word + " ", StringComparison.OrdinalIgnoreCase))
+                    : textFields.Any(field => field.Contains(word, StringComparison.OrdinalIgnoreCase));
+                if (matches)
                 {
                     scores[category] = scores.GetValueOrDefault(category) + weight;
                 }
@@ -385,14 +417,10 @@ public static class KnowledgeBase
             ("sdk", 3), ("ide", 3), ("compiler", 4), ("qt", 2), ("anaconda", 4),
             ("nvm", 4), ("sql", 2), ("database", 2), ("unity", 3), ("unreal", 3),
             ("vivado", 5), ("vitis", 5), ("xilinx", 5), ("node", 2));
-        if (appText.Contains("studio", StringComparison.OrdinalIgnoreCase))
-        {
-            Score("dev", ("studio", 4));
-        }
         Score("ai",
             ("copilot", 5), ("chatgpt", 5), ("ollama", 5), ("lm studio", 5),
             ("comfyui", 5), ("stable diffusion", 5), ("hugging", 4), ("agent", 2),
-            ("ai ", 2), ("大模型", 4), ("智能助手", 4));
+            ("ai", 2), ("大模型", 4), ("智能助手", 4));
         Score("design",
             ("photoshop", 6), ("illustrator", 6), ("gimp", 6), ("inkscape", 6),
             ("blender", 6), ("figma", 6), ("krita", 6), ("autocad", 6),
@@ -423,12 +451,12 @@ public static class KnowledgeBase
             ("feishu", 5), ("dingtalk", 5), ("微信", 5), ("会议", 4),
             ("聊天", 4), ("通讯", 4));
         Score("cloud",
-            ("drive", 3), ("cloud", 4), ("pan", 2), ("download", 4),
+            ("cloud drive", 4), ("cloud storage", 4), ("file sync", 4), ("download", 4),
             ("torrent", 4), ("网盘", 5), ("下载", 4), ("传输", 3));
         Score("system",
-            ("tool", 1), ("utility", 1), ("clean", 3), ("disk", 2),
+            ("clean", 3), ("disk", 2),
             ("file", 1), ("explorer", 2), ("terminal", 2), ("shell", 2),
-            ("autohotkey", 4), ("wallpaper", 4), ("7-zip", 5), ("rar", 3),
+            ("autohotkey", 4), ("wallpaper", 4), ("7 zip", 5), ("rar", 3),
             ("zip", 3), ("everything", 5), ("settings", 2), ("系统", 2));
         Score("security",
             ("security", 4), ("password", 5), ("crypt", 5), ("antivirus", 5),
@@ -449,19 +477,16 @@ public static class KnowledgeBase
         if (best.Value >= 3)
         {
             var closeScores = ranked.Length == 2 && ranked[1].Value >= 3 && best.Value - ranked[1].Value <= 1;
-            var reason = closeScores ? "closeScores" : "keywords";
-            return new KnowledgeInfo(best.Key, CategoryFallback(best.Key), [],
-                conflictingMetadata ? "conflictingMetadata" : reason);
+            var category = closeScores ? "other" : best.Key;
+            return new KnowledgeInfo(category, CategoryFallback(category), [], closeScores ? "closeScores" : "keywords");
         }
 
         if (app.IsStore)
         {
-            return new KnowledgeInfo("system", new("Windows 应用商店应用。", "A Microsoft Store app."), [],
-                conflictingMetadata ? "conflictingMetadata" : "storeOnly");
+            return new KnowledgeInfo("other", new("Windows 应用商店应用。", "A Microsoft Store app."), [], "storeOnly");
         }
 
-        return new KnowledgeInfo("other", CategoryFallback("other"), [],
-            conflictingMetadata ? "conflictingMetadata" : "insufficient");
+        return new KnowledgeInfo("other", CategoryFallback("other"), [], "insufficient");
     }
 
     public static LocalizedText CategoryFallback(string category) => category switch

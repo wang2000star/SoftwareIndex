@@ -21,11 +21,17 @@
 ~~~powershell
 dotnet test SoftwareIndex.sln -c Release
 node --check wwwroot/app.js
+node --check wwwroot/localization.js
+node --test tests/search.test.js tests/release.test.js
 pwsh -File build.ps1 -SkipInstaller
-pwsh -File scripts/test-release.ps1 -Version 1.0.1
+pwsh -File scripts/test-release.ps1 -Version ([xml](Get-Content -Raw SoftwareIndex.csproj)).Project.PropertyGroup.Version
 ~~~
 
 5. 在 PR 描述中说明改动内容、验证方式和可能的兼容性影响。
+
+已安装 Microsoft Edge 和 Playwright 的开发环境可用 `node --test tests/ui.test.js` 检查中英文界面、键盘导航、搜索、分类确认和撤销。测试使用模拟的 WebView 消息和示例应用。
+
+给验证脚本传入 `-PreviousPortable <旧版便携包路径>` 可以在隔离的临时目录里实测跨目录升级和重启。脚本通过本机的一个商店应用和一个桌面应用核对收藏、手动分类、最近使用记录和语言。如果构建包含 MSIX，脚本还会校验包内文件和清单。
 
 在干净的 Windows 测试环境中可用 `-TestInstaller -PreviousInstaller <旧版安装包路径>` 验证安装、覆盖升级和卸载。发布工作流会先校验并运行两种产物，再用相同版本的 CHANGELOG 条目发布附件。
 

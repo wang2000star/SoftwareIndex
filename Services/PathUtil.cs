@@ -8,7 +8,11 @@ namespace SoftIndex.Services;
 
 public static class PathUtil
 {
-    private static readonly ConcurrentDictionary<string, (string ProductName, string FileDescription, string CompanyName)> VersionCache =
+    internal readonly record struct ExecutableMetadata(string ProductName, string FileDescription, string CompanyName,
+        string Version, string OriginalFileName);
+
+    private static readonly ExecutableMetadata EmptyMetadata = new("", "", "", "", "");
+    private static readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, ExecutableMetadata Metadata)> VersionCache =
         new(StringComparer.OrdinalIgnoreCase);
 
     public static string Unquote(string? raw)
@@ -129,38 +133,43 @@ public static class PathUtil
         return Convert.ToHexString(bytes).ToLowerInvariant()[..length];
     }
 
-    public static string AppId(string launchKind, string target, string arguments)
+    public static (string ProductName, string FileDescription, string CompanyName) GetVersionInfo(string? path)
     {
-        return "a" + ShortHash($"{launchKind}|{NormalizeTarget(target)}|{arguments.Trim().ToLowerInvariant()}");
+        var metadata = GetExecutableMetadata(path);
+        return (metadata.ProductName, metadata.FileDescription, metadata.CompanyName);
     }
 
-    public static (string ProductName, string FileDescription, string CompanyName) GetVersionInfo(string? path)
+    internal static ExecutableMetadata GetExecutableMetadata(string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            return ("", "", "");
-        }
-
-        if (VersionCache.TryGetValue(path, out var cached))
-        {
-            return cached;
+            return EmptyMetadata;
         }
 
         try
         {
-            if (!File.Exists(path))
+            var file = new FileInfo(path);
+            if (!file.Exists)
             {
-                return ("", "", "");
+                return EmptyMetadata;
+            }
+            var lastWrite = file.LastWriteTimeUtc;
+            var length = file.Length;
+            if (VersionCache.TryGetValue(path, out var cached) && cached.LastWrite == lastWrite && cached.Length == length)
+            {
+                return cached.Metadata;
             }
 
             var info = FileVersionInfo.GetVersionInfo(path);
-            var value = (info.ProductName?.Trim() ?? "", info.FileDescription?.Trim() ?? "", info.CompanyName?.Trim() ?? "");
-            VersionCache[path] = value;
+            var version = string.IsNullOrWhiteSpace(info.ProductVersion) ? info.FileVersion : info.ProductVersion;
+            var value = new ExecutableMetadata(info.ProductName?.Trim() ?? "", info.FileDescription?.Trim() ?? "",
+                info.CompanyName?.Trim() ?? "", version?.Trim() ?? "", info.OriginalFilename?.Trim() ?? "");
+            VersionCache[path] = (lastWrite, length, value);
             return value;
         }
         catch
         {
-            return ("", "", "");
+            return EmptyMetadata;
         }
     }
 }

@@ -42,6 +42,7 @@ public sealed class DataStore
     public string CachePath { get; }
     public string SettingsPath { get; }
     public LocalizedText? SettingsWarning { get; private set; }
+    internal bool SettingsReadBlocked => _settingsReadBlocked;
     public string? SettingsLoadWarning => SettingsWarning?.Chinese;
 
     public CacheDocument? LoadCache()
@@ -60,28 +61,46 @@ public sealed class DataStore
     public bool SaveCache(CacheDocument cache) =>
         TryWriteAtomic(CachePath, JsonSerializer.Serialize(cache, _jsonOptions));
 
+    internal bool SaveMigratedIndex(CacheDocument cache, AppSettings settings)
+    {
+        // Never retire the user's old IDs until the corresponding index is on disk.
+        var previous = CachePath + $".{Guid.NewGuid():N}.bak";
+        if (!TryWriteAtomic(CachePath, JsonSerializer.Serialize(cache, _jsonOptions), previous))
+            return false;
+
+        var saved = SaveSettings(settings);
+        try
+        {
+            if (saved) File.Delete(previous);
+            else if (File.Exists(previous)) File.Move(previous, CachePath, overwrite: true);
+            else File.Delete(CachePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The cache also carries the redirects, so the old settings can still be read.
+        }
+        return saved;
+    }
+
     public AppSettings LoadSettings()
     {
         try
         {
             return ReadSettings(SettingsPath);
         }
-        catch (FileNotFoundException)
+        catch (Exception failure) when (failure is FileNotFoundException or JsonException)
         {
-            return new AppSettings();
-        }
-        catch (JsonException)
-        {
-            _preserveUnreadableSettings = true;
+            _preserveUnreadableSettings = failure is JsonException;
             try
             {
                 var recovered = ReadSettings(SettingsPath + ".bak");
-                SettingsWarning = new("设置文件已损坏，已读取上次备份。", "The settings file is damaged. The last backup was loaded.");
+                SettingsWarning = new("设置文件缺失或已损坏，已读取上次备份。", "The settings file is missing or damaged. The last backup was loaded.");
                 return recovered;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
-                SettingsWarning = new("设置文件已损坏。保存新设置时会备份原文件。", "The settings file is damaged. A copy will be kept when you save new settings.");
+                if (_preserveUnreadableSettings)
+                    SettingsWarning = new("设置文件已损坏。保存新设置时会备份原文件。", "The settings file is damaged. A copy will be kept when you save new settings.");
                 return new AppSettings();
             }
         }
@@ -119,9 +138,14 @@ public sealed class DataStore
             ?? throw new JsonException("The settings document is null.");
         settings.Favorites = CaseInsensitive(settings.Favorites);
         settings.CategoryOverrides = CaseInsensitive(settings.CategoryOverrides);
+        foreach (var (id, category) in settings.CategoryOverrides.ToArray())
+        {
+            if (!CategoryCatalog.Exists(category)) settings.CategoryOverrides.Remove(id);
+        }
         settings.Recent = (settings.Recent ?? [])
             .Where(item => item is not null && !string.IsNullOrWhiteSpace(item.Id))
             .OrderByDescending(item => item.UsedAt)
+            .DistinctBy(item => item.Id, StringComparer.OrdinalIgnoreCase)
             .Take(24)
             .ToList();
         if (string.IsNullOrWhiteSpace(settings.Sort))

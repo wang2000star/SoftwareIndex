@@ -4,7 +4,7 @@
 
 自动按用途整理 Windows 上安装的软件，显示功能说明和图标，并支持搜索、启动和打开安装目录。
 
-[Microsoft Store 安装](https://apps.microsoft.com/detail/9PG9KTK0TTB0?hl=zh-CN&gl=CN) · [下载网页](https://softwareindex.wfz521.com/) · [GitHub 发布页](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [版本记录](CHANGELOG.md)
+[Microsoft Store 安装](https://apps.microsoft.com/detail/9PG9KTK0TTB0?hl=zh-CN&gl=CN) · [下载网页](https://wfz521.com/softwareindex/) · [GitHub 发布页](https://github.com/wang2000star/SoftwareIndex/releases/latest) · [版本记录](CHANGELOG.md)
 
 如果你喜欢软件索引，欢迎给这个项目点一颗星。
 
@@ -61,13 +61,15 @@ Windows 里经常装了很多软件，中英文名称混杂，想找某个工具
 
 自动分类依据不足或互相冲突时，卡片的分类旁会出现红色感叹号。点击查看原因，并可在详情中确认或调整分类。
 
+在侧栏打开「待确认」，可以集中查看这些应用。选择合适的分类并点「确认」，该应用会从列表中移除。选错时可点击提示里的「撤销」，或稍后在应用详情里改回「自动判断」。分类和收藏保存在本机。
+
 打开「游戏娱乐」，可按第一人称射击、卡牌、休闲、策略、角色扮演、竞速等类型筛选。同一游戏可以同时出现在多个类型中。类型还无法根据名称或本机描述判断的游戏会显示为「未细分」。游戏识别会读取 Steam 的安装记录、Epic Games Launcher 的本机清单，以及 Windows 允许读取的 Xbox / Microsoft Store 游戏标记，也支持识别 WeGame、HoYoPlay 等 Windows 客户端。
 
 ## 搜索技巧
 
-顶部搜索默认查找全部本机应用，支持中英文用途词。例如，搜索「剪辑」可找到必剪等视频剪辑软件。选中具体游戏类型时，搜索限定在该类型内。
+顶部搜索默认查找全部本机应用。搜索「剪辑」或 `jianji` 可找到必剪等视频剪辑软件。进入「待确认」或选中具体游戏类型后，搜索限定在当前列表内。
 
-没有明确匹配时，搜索会尝试容忍少量拼写错误，例如用「剪缉」查找「剪辑」。
+没有明确匹配时，搜索会尝试容忍少量拼写错误，并显示「近似匹配」。可以用「剪缉」查找「剪辑」，也可以用空格组合多个关键词，例如「必剪 剪缉」。
 
 - 中文名称：微信、截图
 - 英文名称：Visual Studio Code、Chrome
@@ -120,7 +122,7 @@ pwsh -File build.ps1 -SkipInstaller
 
 运行 `pwsh -File build.ps1 -IncludeMsix` 可以在安装版、便携版之外生成带有独立开发身份的 `-local-test.msix`，用于本机测试。
 
-准备提交商店时，从 Partner Center 的「产品标识」页复制 `Package/Identity/Name`、`Package/Identity/Publisher` 和 `Package/Properties/PublisherDisplayName`，分别传给 `-MsixIdentityName`、`-MsixPublisher` 和 `-MsixPublisherDisplayName`。打包脚本生成 `-unsigned.msix` 供提交审核，Microsoft Store 在发布时签名。商店登记所用的隐私说明见 [软件索引隐私说明](https://softwareindex.wfz521.com/privacy.html)。
+准备提交商店时，从 Partner Center 的「产品标识」页复制 `Package/Identity/Name`、`Package/Identity/Publisher` 和 `Package/Properties/PublisherDisplayName`，分别传给 `-MsixIdentityName`、`-MsixPublisher` 和 `-MsixPublisherDisplayName`。打包脚本生成 `-unsigned.msix` 供提交审核，Microsoft Store 在发布时签名。商店登记所用的隐私说明见 [软件索引隐私说明](https://wfz521.com/softwareindex/privacy.html)。
 
 ## 项目结构
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.5
+
+- 新增「待确认」列表，可集中查看分类依据、调整分类、确认和撤销。
+- 改进按用途、拼音和多个关键词搜索的效果，标出近似匹配。修复名称和发布者等字段拼接造成的误命中。
+- 优化自动分类和手动修改后的说明。区分记事本与 Notepad++，并为不同 Office 应用提供独立说明。
+- 修复启动目录变化可能导致商店应用收藏、手动分类和最近使用记录失效的问题。改进升级迁移、写入失败和备份恢复。
+
+- Review uncertain categories together, confirm a choice, or undo it.
+- Search by purpose, pinyin, or multiple words. Similar matches are labeled, and unrelated fields no longer create accidental matches.
+- Improved app recognition and descriptions, including distinct entries for Notepad, Notepad++, and individual Office apps.
+- Preserve Store app preferences across working directory changes and improve recovery when an upgrade or file write is interrupted.
+
+## 1.0.4
+
+- 改进自动分类，减少把系统恢复工具、AI 应用和其他同类软件误分到「下载网盘」的情况。
+- 合并已确认属于同一软件的重复记录。保留用途不同的同名入口，并显示路径和启动参数以便区分。
+- 在应用卡片上显示可读取的已安装版本。
+- 合并条目时保留收藏、手动分类和最近使用记录。
+
+- Improved automatic categorization for system recovery tools, AI apps, and other apps that could be mistaken for download tools.
+- Merged confirmed duplicate records. Distinct launch entries with the same name show their paths and launch arguments.
+- App cards display the installed version when available.
+- Merging entries preserves favorites, manual categories, and recently used apps.
+
 ## 1.0.3
 
 - 扩展本机游戏识别，支持 Steam 安装记录、Epic 游戏清单和可读取的 Xbox / Microsoft Store 游戏标记。

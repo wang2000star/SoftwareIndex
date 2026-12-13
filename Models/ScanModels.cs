@@ -5,9 +5,12 @@ public sealed record ScanProgress(string Phase, LocalizedText Message, int Perce
 public sealed class CacheDocument
 {
     public int Version { get; set; } = 1;
+    public string? IndexedBy { get; set; }
     public DateTime? ScannedAt { get; set; }
     public List<AppEntry> Apps { get; set; } = new();
     public ScanSources? Sources { get; set; }
+    // Keep the last migration available for the pre-migration settings backup.
+    public Dictionary<string, string>? SettingsRedirects { get; set; }
 }
 
 public sealed class ScanSources
@@ -47,6 +50,7 @@ public sealed class ShortcutInfo
 public sealed class StartAppInfo
 {
     public string Name { get; set; } = "";
+    public string Version { get; set; } = "";
     public string Aumid { get; set; } = "";
     public bool IsUwp { get; set; }
     public bool IsGameHint { get; set; }

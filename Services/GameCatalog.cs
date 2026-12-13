@@ -59,6 +59,9 @@ internal static class GameCatalog
         Rule(@"杀戮尖塔|殺戮尖塔|\bslay\s+the\s+spire\b|\bbalatro\b|小丑牌|万智牌[：:\s]*竞技场|\bmtg\s*arena\b", "card", "strategy"),
         Rule(@"文明\s*[5-7五六七]|\bcivilization\s*(?:[5-7]|vi{0,2})\b|帝国时代|世紀帝國|\bage\s+of\s+empires\b", "strategy"),
         Rule(@"星露谷|\bstardew\s*valley\b", "simulation", "casual"),
+        Rule(@"\bf1[®™\s]*manager\s*\d{2,4}\b|F1[®™\s]*车队经理|F1[®™\s]*車隊經理", "simulation", "strategy"),
+        Rule(@"\bclash of clans\b|部落冲突|部落衝突", "strategy"),
+        Rule(@"\bclash royale\b|皇室战争|皇室戰爭", "strategy", "card"),
         Rule(@"\bthe\s+sims\s*4\b|模拟人生\s*4|模擬市民\s*4|都市[：:\s]*天际线|\bcities[：:\s]*skylines\b", "simulation"),
         Rule(@"\bminecraft\b|我的世界|當個創世神|\bterraria\b|泰拉瑞亚|泰拉瑞亞", "sandbox", "survival"),
         Rule(@"饥荒|飢荒|\bdon.t\s+starve\b|深海迷航|\bsubnautica\b", "survival", "adventure"),
@@ -112,7 +115,7 @@ internal static class GameCatalog
     public static string[] Identify(AppEntry app, out bool matchesTitle)
     {
         var identity = string.Join("|", app.Name, Path.GetFileName(app.ExePath), Path.GetFileName(app.LaunchTarget),
-            app.ProductName, Path.GetFileName(Path.TrimEndingDirectorySeparator(app.InstallPath)));
+            app.ProductName);
         foreach (var (pattern, genres) in Titles)
         {
             if (pattern.IsMatch(identity))
@@ -123,7 +126,7 @@ internal static class GameCatalog
         }
 
         matchesTitle = false;
-        var description = string.Join(" ", app.ProductName, app.FileDescription);
+        var description = string.Join("|", app.Name, app.ProductName, app.FileDescription);
         return Descriptions.Where(rule => rule.Pattern.IsMatch(description))
             .SelectMany(rule => rule.Genres)
             .Distinct(StringComparer.Ordinal)
